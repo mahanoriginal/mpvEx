@@ -107,6 +107,7 @@ import app.marlboroadvance.mpvex.ui.player.VideoAspect
 import app.marlboroadvance.mpvex.ui.player.controls.components.BrightnessSlider
 import app.marlboroadvance.mpvex.ui.player.controls.components.CompactSpeedIndicator
 import app.marlboroadvance.mpvex.ui.player.controls.components.ControlsButton
+import app.marlboroadvance.mpvex.ui.player.controls.components.EnhancerWipeOverlay
 import app.marlboroadvance.mpvex.ui.player.controls.components.MultipleSpeedPlayerUpdate
 import app.marlboroadvance.mpvex.ui.player.controls.components.SeekPlayerUpdate
 import app.marlboroadvance.mpvex.ui.player.controls.components.SeekbarWithTimers
@@ -192,6 +193,15 @@ fun PlayerControls(
     
   val abLoopA by viewModel.abLoopA.collectAsState()
   val abLoopB by viewModel.abLoopB.collectAsState()
+  val aiEnhancerState by viewModel.aiEnhancerState.collectAsState()
+
+  LaunchedEffect(aiEnhancerState.errorMessage) {
+    val msg = aiEnhancerState.errorMessage
+    if (!msg.isNullOrBlank()) {
+      viewModel.showToast(msg)
+      viewModel.clearAiEnhancerError()
+    }
+  }
 
   val onOpenSheet: (Sheets) -> Unit = {
     viewModel.sheetShown.update { _ -> it }
@@ -258,6 +268,8 @@ fun PlayerControls(
     animationSpec = playerControlsExitAnimationSpec(),
     label = "controls_transparent_overlay",
   )
+
+  EnhancerWipeOverlay(state = aiEnhancerState)
 
   GestureHandler(
     viewModel = viewModel,

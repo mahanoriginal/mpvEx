@@ -13,6 +13,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ViewQuilt
 import androidx.compose.material.icons.outlined.Audiotrack
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Gesture
@@ -210,7 +211,7 @@ object PreferencesScreen : Screen {
           
           // File Management Section
           item {
-            PreferenceSectionHeader(title = "File Management")
+            PreferenceSectionHeader(title = "Library & Enhancement")
           }
           
           item {
@@ -232,6 +233,26 @@ object PreferencesScreen : Screen {
                   ) 
                 },
                 onClick = { backstack.add(FoldersPreferencesScreen) },
+              )
+
+              PreferenceDivider()
+
+              Preference(
+                title = { Text(text = stringResource(id = R.string.pref_enhancer_title)) },
+                summary = {
+                  Text(
+                    text = stringResource(id = R.string.pref_enhancer_summary),
+                    color = MaterialTheme.colorScheme.outline,
+                  )
+                },
+                icon = {
+                  Icon(
+                    Icons.Outlined.AutoAwesome,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                  )
+                },
+                onClick = { backstack.add(EnhancerPresetsScreen) },
               )
             }
           }

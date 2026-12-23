@@ -21,7 +21,6 @@ import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FileOpen
 import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -73,7 +72,6 @@ import app.marlboroadvance.mpvex.ui.browser.cards.VideoCard
 import app.marlboroadvance.mpvex.ui.browser.components.BrowserTopBar
 import app.marlboroadvance.mpvex.ui.browser.playlist.PlaylistDetailScreen
 import app.marlboroadvance.mpvex.ui.browser.selection.rememberSelectionManager
-import app.marlboroadvance.mpvex.ui.browser.sheets.PlayLinkSheet
 import app.marlboroadvance.mpvex.ui.browser.states.EmptyState
 import app.marlboroadvance.mpvex.ui.utils.LocalBackStack
 import app.marlboroadvance.mpvex.utils.media.MediaUtils
@@ -99,7 +97,6 @@ object RecentlyPlayedScreen : Screen {
     val recentVideos by viewModel.recentVideos.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
     val deleteDialogOpen = rememberSaveable { mutableStateOf(false) }
-    val deleteFilesCheckbox = rememberSaveable { mutableStateOf(false) }
     val advancedPreferences = koinInject<AdvancedPreferences>()
     val enableRecentlyPlayed by advancedPreferences.enableRecentlyPlayed.collectAsState()
     val navigationBarHeight = app.marlboroadvance.mpvex.ui.browser.LocalNavigationBarHeight.current
@@ -107,7 +104,6 @@ object RecentlyPlayedScreen : Screen {
     // FAB visibility for scroll-based hiding
     val isFabVisible = remember { mutableStateOf(true) }
     val isFabExpanded = remember { mutableStateOf(false) }
-    val showLinkDialog = remember { mutableStateOf(false) }
     
     val coroutineScope = rememberCoroutineScope()
     
@@ -270,15 +266,6 @@ object RecentlyPlayedScreen : Screen {
             icon = { Icon(Icons.Filled.History, contentDescription = null) },
             text = { Text(text = "Recently Played") },
           )
-
-          FloatingActionButtonMenuItem(
-            onClick = {
-              isFabExpanded.value = false
-              showLinkDialog.value = true
-            },
-            icon = { Icon(Icons.Filled.Link, contentDescription = null) },
-            text = { Text(text = "Open Link") },
-          )
         }
       },
     ) { padding ->
@@ -349,68 +336,22 @@ object RecentlyPlayedScreen : Screen {
         }
       }
 
-      // Delete confirmation dialog
+      // Remove from history confirmation dialog
       if (deleteDialogOpen.value && selectionManager.isInSelectionMode) {
-        // Remove selected items from history
         val itemCount = selectionManager.selectedCount
         val itemText = if (itemCount == 1) "item" else "items"
-        val deleteFiles = deleteFilesCheckbox.value
-
-        val title = if (deleteFiles) {
-          "Delete $itemCount $itemText?"
-        } else {
-          "Remove $itemCount $itemText from history?"
-        }
-
-        val subtitle = buildString {
-          if (deleteFiles) {
-            append("This will permanently delete the original video file(s) from your device storage.\n\n")
-            append("This action cannot be undone.")
-          } else {
-            append("This will remove the selected $itemText from your recently played list. ")
-            append("The original video files will not be deleted.")
-          }
-        }
-
         ConfirmDialog(
-          title = title,
-          subtitle = subtitle,
-          customContent = {
-            androidx.compose.foundation.layout.Row(
-              modifier = Modifier.fillMaxWidth(),
-              verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-            ) {
-              androidx.compose.material3.Checkbox(
-                checked = deleteFilesCheckbox.value,
-                onCheckedChange = {
-                  deleteFilesCheckbox.value = it
-                },
-              )
-              androidx.compose.material3.Text(
-                text = "Also delete original file(s)",
-                modifier = Modifier.padding(start = 8.dp),
-                style = MaterialTheme.typography.bodyMedium,
-              )
-            }
-          },
+          title = "Remove $itemCount $itemText from history?",
+          subtitle = "This removes the selected $itemText from your recently played list. Original files on disk are not modified.",
           onConfirm = {
-            selectionManager.deleteSelected(deleteFilesCheckbox.value)
+            selectionManager.deleteSelected(false)
             deleteDialogOpen.value = false
-            deleteFilesCheckbox.value = false
           },
           onCancel = {
             deleteDialogOpen.value = false
-            deleteFilesCheckbox.value = false
           },
         )
       }
-      
-      // Link dialog
-      PlayLinkSheet(
-        isOpen = showLinkDialog.value,
-        onDismiss = { showLinkDialog.value = false },
-        onPlayLink = { url -> MediaUtils.playFile(url, context, "play_link") },
-      )
     }
   }
 }

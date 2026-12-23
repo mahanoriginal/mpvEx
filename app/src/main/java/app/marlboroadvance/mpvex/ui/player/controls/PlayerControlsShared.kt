@@ -28,6 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AspectRatio
 import androidx.compose.material.icons.filled.Audiotrack
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material.icons.filled.Camera
 import androidx.compose.material.icons.filled.CameraAlt
@@ -262,6 +263,67 @@ fun RenderPlayerButton(
           color = if (hideBackground) controlColor else MaterialTheme.colorScheme.onSurface,
           modifier = Modifier.size(buttonSize),
         )
+      }
+    }
+
+
+    PlayerButton.AI_ENHANCER -> {
+      val aiState by viewModel.aiEnhancerState.collectAsState()
+      val isActive = aiState.isEnabled
+      @OptIn(ExperimentalFoundationApi::class)
+      Surface(
+        shape = CircleShape,
+        color = when {
+          isActive -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.92f)
+          hideBackground -> Color.Transparent
+          else -> MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.55f)
+        },
+        contentColor = when {
+          isActive -> MaterialTheme.colorScheme.onPrimaryContainer
+          hideBackground -> controlColor
+          else -> MaterialTheme.colorScheme.onSurface
+        },
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+        border = when {
+          isActive -> BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
+          hideBackground -> null
+          else -> BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+        },
+        modifier = Modifier
+          .height(buttonSize)
+          .clip(CircleShape)
+          .combinedClickable(
+            interactionSource = remember { MutableInteractionSource() },
+            indication = ripple(bounded = true),
+            onClick = {
+              clickEvent()
+              viewModel.toggleAiEnhancer()
+            },
+            onLongClick = {
+              clickEvent()
+              onOpenSheet(Sheets.More)
+            },
+          ),
+      ) {
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(4.dp),
+          modifier = Modifier.padding(horizontal = MaterialTheme.spacing.small),
+        ) {
+          Icon(
+            imageVector = Icons.Outlined.AutoAwesome,
+            contentDescription = "AI Enhancer",
+            modifier = Modifier.size(16.dp),
+          )
+          Text(
+            text = "AI",
+            maxLines = 1,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Bold,
+            fontFamily = FontFamily.Monospace,
+          )
+        }
       }
     }
 

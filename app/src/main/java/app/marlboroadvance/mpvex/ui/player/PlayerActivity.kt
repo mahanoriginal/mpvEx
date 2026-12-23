@@ -46,7 +46,6 @@ import app.marlboroadvance.mpvex.preferences.SubtitlesPreferences
 import app.marlboroadvance.mpvex.ui.player.controls.PlayerControls
 import app.marlboroadvance.mpvex.ui.theme.MpvexTheme
 import app.marlboroadvance.mpvex.utils.history.RecentlyPlayedOps
-import app.marlboroadvance.mpvex.utils.media.HttpUtils
 import app.marlboroadvance.mpvex.utils.media.SubtitleOps
 import app.marlboroadvance.mpvex.utils.storage.FileTypeUtils
 import app.marlboroadvance.mpvex.utils.storage.FileFilterUtils
@@ -398,8 +397,6 @@ class PlayerActivity :
     }
     mediaIdentifier = getMediaIdentifier(intent, fileName)
 
-    // Set HTTP headers (including referer) BEFORE playing the file
-    setHttpHeadersFromExtras(intent.extras)
 
     // Guard against opening a local file that was deleted (e.g. externally)
     // before it was launched. Avoids a blank/stuck player with no feedback.
@@ -669,16 +666,11 @@ class PlayerActivity :
 
   @RequiresApi(Build.VERSION_CODES.P)
   override fun onPause() {
+    viewModel.cancelEnhancerWipeKeepState()
     runCatching {
       val isInPip = isInPictureInPictureMode
       val shouldPause = (!audioPreferences.automaticBackgroundPlayback.get() && !isManualBackgroundPlayback) || 
                         (isUserFinishing && !isManualBackgroundPlayback)
-
-      // Save playback state before stopping MPV or finishing
-      // When finishing, do it synchronously so database is updated before MainActivity resumes
-      if (!isInPip || isFinishing || isUserFinishing) {
-        saveVideoPlaybackState(fileName, isSync = isFinishing || isUserFinishing)
-      }
 
       // OPTIMIZATION: Stop playback immediately if finishing to reduce cleanup overhead
       if (isFinishing && !isManualBackgroundPlayback) {
@@ -693,6 +685,11 @@ class PlayerActivity :
       // Restore UI immediately when user is finishing for instant feedback
       if (isUserFinishing && !isInPip && !isManualBackgroundPlayback) {
         restoreSystemUI()
+      }
+
+      // OPTIMIZATION: Only save if not finishing (onDestroy will handle final save)
+      if (!isFinishing) {
+        saveVideoPlaybackState(fileName)
       }
     }.onFailure { e ->
       Log.e(TAG, "Error during onPause", e)
@@ -745,9 +742,7 @@ class PlayerActivity :
   override fun onStop() {
     runCatching {
       pipHelper.onStop()
-      if (!isFinishing && !isUserFinishing) {
-        saveVideoPlaybackState(fileName)
-      }
+      saveVideoPlaybackState(fileName)
 
       if (noisyReceiverRegistered) {
         unregisterReceiver(noisyReceiver)
@@ -1097,7 +1092,6 @@ class PlayerActivity :
     }
 
     addSubtitlesFromExtras(extras)
-    setHttpHeadersFromExtras(extras)
   }
 
   /**
@@ -1126,88 +1120,7 @@ class PlayerActivity :
     }
   }
 
-  /**
-   * Sets HTTP headers from intent extras for network playback.
-   *
-   * This method checks the intent extras for the "headers" key, which contains a list
-   * of HTTP headers to set. It sets the User-Agent header and any additional headers
-   * specified in the list.
-   *
-   * Also automatically adds Referer header based on the URL origin if not already provided.
-   *
-   * @param extras Bundle containing HTTP headers
-   */
-  private fun setHttpHeadersFromExtras(extras: Bundle?) {
-    // Build header map starting with auto-detected referer
-    val headerMap = mutableMapOf<String, String>()
 
-    // Automatically extract and set referer domain from the URL
-    val uri = extractUriFromIntent(intent)
-    if (uri != null && HttpUtils.isNetworkStream(uri)) {
-      HttpUtils.extractRefererDomain(uri)?.let { referer ->
-        headerMap["Referer"] = referer
-        Log.d(TAG, "Auto-detected Referer: $referer")
-      }
-    }
-
-    // Process headers from extras (these can override the auto-detected referer)
-    extras?.getStringArray("headers")?.let { headers ->
-      if (headers.isEmpty()) return@let
-
-      if (headers[0].startsWith("User-Agent", ignoreCase = true)) {
-        MPVLib.setPropertyString("user-agent", headers[1])
-      }
-
-      if (headers.size > 2) {
-        headers
-          .asSequence()
-          .drop(2)
-          .chunked(2)
-          .filter { it.size == 2 }
-          .forEach { (key, value) ->
-            headerMap[key] = value
-          }
-      }
-    }
-
-    // Set all headers in MPV
-    if (headerMap.isNotEmpty()) {
-      val headersString = headerMap
-        .map { "${it.key}: ${it.value.replace(",", "\\,")}" }
-        .joinToString(",")
-
-      MPVLib.setPropertyString("http-header-fields", headersString)
-      Log.d(TAG, "Set HTTP headers: $headersString")
-    }
-  }
-
-  /**
-   * Sets HTTP headers for a specific URI (used for playlist items).
-   * Automatically extracts and sets the Referer header based on the URI origin.
-   *
-   * @param uri The URI to extract referer from and set headers for
-   */
-  private fun setHttpHeadersForUri(uri: Uri) {
-    if (!HttpUtils.isNetworkStream(uri)) return
-
-    val headerMap = mutableMapOf<String, String>()
-
-    // Automatically extract and set referer domain from the URI
-    HttpUtils.extractRefererDomain(uri)?.let { referer ->
-      headerMap["Referer"] = referer
-      Log.d(TAG, "Auto-detected Referer for playlist item: $referer")
-    }
-
-    // Set all headers in MPV
-    if (headerMap.isNotEmpty()) {
-      val headersString = headerMap
-        .map { "${it.key}: ${it.value.replace(",", "\\,")}" }
-        .joinToString(",")
-
-      MPVLib.setPropertyString("http-header-fields", headersString)
-      Log.d(TAG, "Set HTTP headers for playlist item: $headersString")
-    }
-  }
 
   /**
    * Parses the file path from the intent.
@@ -1220,17 +1133,12 @@ class PlayerActivity :
    * @param intent The intent containing the file URI
    * @return The resolved file path, or null if not found
    */
-  private fun parsePathFromIntent(intent: Intent): String? {
-    val explicitFilePath = intent.getStringExtra("file_path")
-    if (!explicitFilePath.isNullOrBlank() && File(explicitFilePath).exists()) {
-      return explicitFilePath
-    }
-    return when (intent.action) {
+  private fun parsePathFromIntent(intent: Intent): String? =
+    when (intent.action) {
       Intent.ACTION_VIEW -> intent.data?.resolveUri(this)
       Intent.ACTION_SEND -> parsePathFromSendIntent(intent)
       else -> intent.getStringExtra("uri")
     }
-  }
 
   /**
    * Parses the file path from a SEND intent.
@@ -1288,34 +1196,7 @@ class PlayerActivity :
    * @return The extracted filename
    */
   private fun extractFileNameFromUri(uri: Uri): String {
-    // For HTTP/HTTPS URLs, extract from path (will be updated async via HTTP headers)
-    if (HttpUtils.isNetworkStream(uri)) {
-      // Get the last path segment and decode URL encoding
-      val path = uri.path ?: return uri.host ?: "Network Stream"
-      val lastSegment = path.substringAfterLast("/")
-
-      if (lastSegment.isNotBlank()) {
-        // Decode URL encoding (e.g., %20 -> space)
-        return try {
-          java.net.URLDecoder.decode(lastSegment, "UTF-8")
-            .substringBefore("?") // Remove query parameters
-            .substringBefore("#") // Remove fragments (only for network streams)
-            .takeIf { it.isNotBlank() } ?: uri.host ?: "Network Stream"
-        } catch (e: Exception) {
-          lastSegment
-            .substringBefore("?")
-            .substringBefore("#")
-        }
-      }
-
-      // If no filename in path, use hostname
-      return uri.host ?: "Network Stream"
-    }
-
-    // For file:// and content:// URIs - preserve # characters as they're part of the filename
     val lastSegment = uri.lastPathSegment?.substringAfterLast("/") ?: uri.path ?: "Unknown Video"
-    
-    // For local files, only decode URL encoding but preserve # characters
     return try {
       java.net.URLDecoder.decode(lastSegment, "UTF-8")
     } catch (e: Exception) {
@@ -1410,6 +1291,7 @@ class PlayerActivity :
    */
   override fun onConfigurationChanged(newConfig: Configuration) {
     super.onConfigurationChanged(newConfig)
+    viewModel.cancelEnhancerWipeKeepState()
     if (isReady) {
       handleConfigurationChange()
     }
@@ -1454,8 +1336,6 @@ class PlayerActivity :
           setOrientation()
         }
 
-        // Re-apply Anime4K shaders (check for resolution limit)
-        player.applyAnime4KShaders()
       }
     }
   }
@@ -1516,6 +1396,7 @@ class PlayerActivity :
       if (viewModel.shouldRepeatCurrentFile()) {
         MPVLib.command("seek", "0", "absolute")
         viewModel.unpause()
+    viewModel.applyInitialEnhancerIfEnabled()
         return
       }
 
@@ -1656,7 +1537,6 @@ class PlayerActivity :
         if (!isReady) {
           isReady = true
         }
-        updateRecentlyPlayedDurationIfAvailable()
       }
     }
   }
@@ -1767,26 +1647,12 @@ class PlayerActivity :
 
     if (subtitlesPreferences.autoloadMatchingSubtitles.get()) {
       lifecycleScope.launch {
-        // For network files played via proxy (SMB/WebDAV/FTP), use the original network file path
-        val networkFilePath = intent.getStringExtra("network_file_path")
-        val networkConnectionId = intent.getLongExtra("network_connection_id", -1L)
-
-        if (networkFilePath != null && networkConnectionId != -1L) {
-          // Pass network file path and connection ID for subtitle discovery
+        val filePath = parsePathFromIntent(intent)
+        if (filePath != null) {
           SubtitleOps.autoloadSubtitles(
-            videoFilePath = networkFilePath,
+            videoFilePath = filePath,
             videoFileName = fileName,
-            networkConnectionId = networkConnectionId,
           )
-        } else {
-          // Regular file or direct network stream
-          val filePath = parsePathFromIntent(intent)
-          if (filePath != null) {
-            SubtitleOps.autoloadSubtitles(
-              videoFilePath = filePath,
-              videoFileName = fileName,
-            )
-          }
         }
       }
     }
@@ -1797,146 +1663,8 @@ class PlayerActivity :
     )
     updateMediaSessionPlaybackState(isPlaying = true)
 
-    // Asynchronously fetch better filename from HTTP headers for network streams
-    fetchNetworkStreamTitle()
   }
 
-  /**
-   * Fetches a better title from HTTP headers for network streams asynchronously.
-   * Updates the title in UI, MPV, and media session if a better name is found.
-   */
-  private fun fetchNetworkStreamTitle() {
-    lifecycleScope.launch(Dispatchers.IO) {
-      try {
-        val uri = extractUriFromIntent(intent)
-        if (uri == null || !HttpUtils.isNetworkStream(uri)) {
-          return@launch
-        }
-
-        // Skip fetching for m3u/m3u8 streams - let MPV provide the title
-        if (isCurrentStreamM3U()) {
-          Log.d(TAG, "Skipping title fetch for m3u/m3u8 stream: $uri")
-          return@launch
-        }
-
-        // Skip fetching if title was provided in intent extras (e.g. from Jellyfin or other external launchers)
-        // This prevents overwriting the correct title with a generic filename from the URL (like "stream")
-        if (intent.hasExtra("title") || intent.hasExtra("filename")) {
-          Log.d(TAG, "Skipping title fetch because title was explicitly provided in intent: $fileName")
-          return@launch
-        }
-
-        // Skip fetching for local proxy URLs (SMB/WebDAV/FTP files)
-        // These already have correct filename from intent extras
-        val host = uri.host?.lowercase()
-        if (host == "127.0.0.1" || host == "localhost" || host == "0.0.0.0") {
-          Log.d(TAG, "Skipping title fetch for local proxy URL: $uri")
-          return@launch
-        }
-
-        val url = uri.toString()
-        Log.d(TAG, "Fetching title from network stream: $url")
-
-        val betterFilename = HttpUtils.extractFilenameFromUrl(url)
-        if (betterFilename != null && betterFilename.isNotBlank() &&
-          betterFilename != fileName &&
-          betterFilename != uri.host &&
-          betterFilename != "Network Stream"
-        ) {
-
-          Log.d(TAG, "Found better filename from HTTP headers: $betterFilename")
-
-          // Update fileName
-          fileName = betterFilename
-
-          // DO NOT update mediaIdentifier - keep the original identifier for playback state consistency
-          // The URI hash in mediaIdentifier ensures position is saved/loaded correctly even if filename changes
-
-          // Update MPV title
-          withContext(Dispatchers.Main) {
-            MPVLib.setPropertyString("force-media-title", fileName)
-            viewModel.setMediaTitle(fileName)
-
-            // Update media session
-            val durationMs = (MPVLib.getPropertyDouble("duration")?.times(1000))?.toLong() ?: 0L
-            updateMediaSessionMetadata(
-              title = fileName,
-              durationMs = durationMs,
-            )
-
-            // Update background service if connected
-            if (serviceBound && mediaPlaybackService != null) {
-              val artist = runCatching { MPVLib.getPropertyString("metadata/artist") }.getOrNull() ?: ""
-              val thumbnail = runCatching { MPVLib.grabThumbnail(1080) }.getOrNull()
-              mediaPlaybackService?.setMediaInfo(title = fileName, artist = artist, thumbnail = thumbnail)
-            }
-          }
-
-          // Update recently played with the parsed video title, duration, and file size
-          val filePath = when (uri.scheme) {
-            "file" -> uri.path ?: uri.toString()
-            "content" -> {
-              contentResolver.query(
-                uri,
-                arrayOf(MediaStore.MediaColumns.DATA),
-                null,
-                null,
-                null,
-              )?.use { cursor ->
-                if (cursor.moveToFirst()) {
-                  val columnIndex = cursor.getColumnIndex(MediaStore.MediaColumns.DATA)
-                  if (columnIndex != -1) cursor.getString(columnIndex) else null
-                } else null
-              } ?: uri.toString()
-            }
-
-            else -> uri.toString()
-          }
-
-          // Get duration and file size from MPV
-          val updatedDuration = runCatching {
-            (MPVLib.getPropertyDouble("duration") ?: 0.0).times(1000).toLong()
-          }.getOrDefault(0L)
-
-          val updatedFileSize = runCatching {
-            // Try multiple properties to get file size
-            MPVLib.getPropertyDouble("file-size")?.toLong()
-              ?: MPVLib.getPropertyDouble("stream-end")?.toLong()
-              ?: 0L
-          }.getOrDefault(0L)
-
-          // Get video resolution from MPV
-          val updatedWidth = runCatching {
-            MPVLib.getPropertyInt("width") ?: MPVLib.getPropertyInt("video-params/w") ?: 0
-          }.getOrDefault(0)
-
-          val updatedHeight = runCatching {
-            MPVLib.getPropertyInt("height") ?: MPVLib.getPropertyInt("video-params/h") ?: 0
-          }.getOrDefault(0)
-
-          // Update metadata without thumbnail
-          runCatching {
-            RecentlyPlayedOps.updateVideoMetadata(
-              filePath,
-              fileName,
-              updatedDuration,
-              updatedFileSize,
-              updatedWidth,
-              updatedHeight,
-            )
-            Log.d(
-              TAG,
-              "Updated recently played metadata: $fileName (duration: ${updatedDuration}ms, size: ${updatedFileSize}B, resolution: ${updatedWidth}x${updatedHeight}) for $filePath",
-            )
-          }.onFailure { e ->
-            Log.e(TAG, "Error updating video metadata in recently played", e)
-          }
-        }
-      } catch (e: Exception) {
-        Log.e(TAG, "Error fetching network stream title", e)
-      }
-    }
-  }
 
   /**
    * Applies all saved subtitle preferences when a file is loaded.
@@ -1984,100 +1712,94 @@ class PlayerActivity :
   /**
    * Saves the current playback state to the database.
    *
+   * Uses lifecycleScope to save state; cancels previous pending saves.
+   *
    * @param mediaTitle The title of the media being played
-   * @param isSync If true, executes synchronously on the calling thread with runBlocking.
-   *               Essential during onPause when finishing so the state is written before MainActivity resumes.
    */
-  private fun saveVideoPlaybackState(mediaTitle: String, isSync: Boolean = false) {
+  private fun saveVideoPlaybackState(mediaTitle: String) {
     if (mediaIdentifier.isBlank()) return
 
     // Cancel any previous pending save operation
     savePlaybackStateJob?.cancel()
 
-    // Read values from MPV immediately while it is still loaded (before stop/destroy or coroutine delay)
-    val currentPos = (MPVLib.getPropertyInt("time-pos") ?: viewModel.pos ?: 0).coerceAtLeast(0)
-    val currentDuration = (MPVLib.getPropertyInt("duration")?.takeIf { it > 0 } ?: (viewModel.duration ?: 0)).coerceAtLeast(0)
-    val speed = MPVLib.getPropertyDouble("speed") ?: DEFAULT_PLAYBACK_SPEED
-    val videoZoom = MPVLib.getPropertyDouble("video-zoom")?.toFloat() ?: 0f
-    val currentSid = player.sid
-    val currentSecondarySid = player.secondarySid
-    val (effectiveSid, effectiveSecondarySid) = if (currentSid <= 0 && currentSecondarySid > 0) {
-      currentSecondarySid to -1
-    } else {
-      currentSid to currentSecondarySid
-    }
-    val subDelay = ((MPVLib.getPropertyDouble("sub-delay") ?: 0.0) * MILLISECONDS_TO_SECONDS).toInt()
-    val subSpeed = MPVLib.getPropertyDouble("sub-speed") ?: DEFAULT_SUB_SPEED
-    val aid = player.aid
-    val audioDelay = ((MPVLib.getPropertyDouble("audio-delay") ?: 0.0) * MILLISECONDS_TO_SECONDS).toInt()
-    val externalSubs = viewModel.externalSubtitles.joinToString("|")
-    val watchedThreshold = browserPreferences.watchedThreshold.get()
-    val saveOnQuit = playerPreferences.savePositionOnQuit.get()
-
-    val saveBlock: suspend () -> Unit = {
+    // Launch new save job and track it
+    savePlaybackStateJob = lifecycleScope.launch(Dispatchers.IO) {
       runCatching {
         val oldState = playbackStateRepository.getVideoDataByTitle(mediaIdentifier)
         Log.d(TAG, "Saving playback state for: $mediaTitle (identifier: $mediaIdentifier)")
 
-        val duration = if (currentDuration > 0) {
-          currentDuration
-        } else {
-          (oldState?.lastPosition ?: 0) + (oldState?.timeRemaining ?: 0)
-        }
-
-        val lastPosition = if (!saveOnQuit) {
-          oldState?.lastPosition ?: 0
-        } else if (duration > 0 && currentPos >= duration - 1) {
-          0
-        } else {
-          currentPos
-        }
-
+        val lastPosition = calculateSavePosition(oldState)
+        val duration = viewModel.duration ?: 0
         val timeRemaining = if (duration > lastPosition) duration - lastPosition else 0
 
-        val hasBeenWatched = run {
-          val durationSeconds = duration.toFloat()
-          val isFinished = (durationSeconds > 0) && (currentPos >= durationSeconds - 1)
-          val progress = if (durationSeconds > 0) currentPos.toFloat() / durationSeconds else 0f
-          val isCurrentlyWatched = progress >= (watchedThreshold / 100f)
-          val oldProgress = if (durationSeconds > 0) lastPosition.toFloat() / durationSeconds else 0f
-          val wasWatchedThisSession = oldProgress >= (watchedThreshold / 100f)
-
-          isCurrentlyWatched || isFinished || wasWatchedThisSession || (oldState?.hasBeenWatched == true)
+        val currentSid = player.sid
+        val currentSecondarySid = player.secondarySid
+        val (effectiveSid, effectiveSecondarySid) = if (currentSid <= 0 && currentSecondarySid > 0) {
+          currentSecondarySid to -1
+        } else {
+          currentSid to currentSecondarySid
         }
 
         playbackStateRepository.upsert(
           PlaybackStateEntity(
             mediaTitle = mediaIdentifier,
             lastPosition = lastPosition,
-            playbackSpeed = speed,
-            videoZoom = videoZoom,
+            playbackSpeed = MPVLib.getPropertyDouble("speed") ?: DEFAULT_PLAYBACK_SPEED,
+            videoZoom = MPVLib.getPropertyDouble("video-zoom")?.toFloat() ?: 0f,
             sid = effectiveSid,
             secondarySid = effectiveSecondarySid,
-            subDelay = subDelay,
-            subSpeed = subSpeed,
-            aid = aid,
-            audioDelay = audioDelay,
+            subDelay = ((MPVLib.getPropertyDouble("sub-delay") ?: 0.0) * MILLISECONDS_TO_SECONDS).toInt(),
+            subSpeed = MPVLib.getPropertyDouble("sub-speed") ?: DEFAULT_SUB_SPEED,
+            aid = player.aid,
+            audioDelay =
+              (
+                (MPVLib.getPropertyDouble("audio-delay") ?: 0.0) * MILLISECONDS_TO_SECONDS
+                ).toInt(),
             timeRemaining = timeRemaining,
-            externalSubtitles = externalSubs,
-            hasBeenWatched = hasBeenWatched,
+            externalSubtitles = viewModel.externalSubtitles.joinToString("|"),
+            hasBeenWatched = run {
+              val watchedThreshold = browserPreferences.watchedThreshold.get()
+              val durationSeconds = duration.toFloat()
+              val currentPos = viewModel.pos ?: 0
+              
+              // Check if we are at the end (effectively watched)
+              // Using a small buffer (1s) to account for float inaccuracies or near-end stops
+              val isFinished = (durationSeconds > 0) && (currentPos >= durationSeconds - 1)
+
+              val progress = if (durationSeconds > 0) currentPos.toFloat() / durationSeconds else 0f
+              val isCurrentlyWatched = progress >= (watchedThreshold / 100f)
+              
+              // Also check lastPosition in case we are saving partway through (though lastPosition might be 0 if finished)
+              val oldProgress = if (durationSeconds > 0) lastPosition.toFloat() / durationSeconds else 0f
+              val wasWatchedThisSession = oldProgress >= (watchedThreshold / 100f)
+
+              isCurrentlyWatched || isFinished || wasWatchedThisSession || (oldState?.hasBeenWatched == true)
+            },
           ),
         )
-        Log.d(TAG, "Playback state saved successfully: pos=$lastPosition, duration=$duration, remaining=$timeRemaining, watched=$hasBeenWatched")
       }.onFailure { e ->
         Log.e(TAG, "Error saving playback state", e)
       }
     }
+  }
 
-    if (isSync) {
-      kotlinx.coroutines.runBlocking(Dispatchers.IO) {
-        saveBlock()
-      }
-    } else {
-      savePlaybackStateJob = lifecycleScope.launch(Dispatchers.IO) {
-        saveBlock()
-      }
+  /**
+   * Calculates the position to save based on user preferences.
+   *
+   * If "savePositionOnQuit" is not enabled, returns the previous saved position or 0.
+   * If enabled, saves the current playback position unless at end of video.
+   *
+   * @param oldState Previous playback state if it exists
+   * @return Position in seconds to save
+   */
+  private fun calculateSavePosition(oldState: PlaybackStateEntity?): Int {
+    if (!playerPreferences.savePositionOnQuit.get()) {
+      return oldState?.lastPosition ?: 0
     }
+
+    val pos = viewModel.pos ?: 0
+    val duration = viewModel.duration ?: 0
+    return if (pos < duration - 1) pos else 0
   }
 
   /**
@@ -2236,13 +1958,9 @@ class PlayerActivity :
       }.getOrNull()?.takeIf { it.isNotBlank() && it != fileName }
 
       // Get duration and file size from MPV
-      var duration = runCatching {
+      val duration = runCatching {
         (MPVLib.getPropertyDouble("duration") ?: 0.0).times(1000).toLong()
       }.getOrDefault(0L)
-
-      if (duration <= 0L) {
-        duration = getVideoDurationFromUri(uri)
-      }
 
       val fileSize = runCatching {
         // Try multiple properties to get file size
@@ -2368,8 +2086,6 @@ class PlayerActivity :
     }
     mediaIdentifier = getMediaIdentifier(intent, fileName)
 
-    // Set HTTP headers (including referer) BEFORE loading the new file
-    setHttpHeadersFromExtras(intent.extras)
 
     // Load the new file
     getPlayableUri(intent)?.let { uri ->
@@ -2397,6 +2113,7 @@ class PlayerActivity :
     super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
 
     pipHelper.onPictureInPictureModeChanged(isInPictureInPictureMode)
+    viewModel.cancelEnhancerWipeKeepState()
 
     binding.controls.alpha = if (isInPictureInPictureMode) 0f else 1f
 
@@ -3059,8 +2776,6 @@ class PlayerActivity :
     // Generate new media identifier for playback state
     mediaIdentifier = getMediaIdentifierFromUri(uri, fileName)
 
-    // Set HTTP headers (including referer) for network streams
-    setHttpHeadersForUri(uri)
 
     // Update playlist play history if this is a custom playlist
     playlistId?.let { id ->
@@ -3216,13 +2931,9 @@ class PlayerActivity :
       }.getOrNull()?.takeIf { it.isNotBlank() && it != name }
 
       // Get duration and file size from MPV
-      var duration = runCatching {
+      val duration = runCatching {
         (MPVLib.getPropertyDouble("duration") ?: 0.0).times(1000).toLong()
       }.getOrDefault(0L)
-
-      if (duration <= 0L) {
-        duration = getVideoDurationFromUri(uri)
-      }
 
       val fileSize = runCatching {
         // Try multiple properties to get file size
@@ -3264,109 +2975,6 @@ class PlayerActivity :
     }
   }
 
-  private fun getVideoDurationFromUri(uri: Uri): Long {
-    return runCatching {
-      val projection = arrayOf(MediaStore.Video.Media.DURATION)
-      when (uri.scheme) {
-        "content" -> {
-          contentResolver.query(uri, projection, null, null, null)?.use { cursor ->
-            if (cursor.moveToFirst()) {
-              val idx = cursor.getColumnIndex(MediaStore.Video.Media.DURATION)
-              if (idx >= 0) {
-                val dur = cursor.getLong(idx)
-                if (dur > 0L) return dur
-              }
-            }
-          }
-        }
-        "file" -> {
-          val path = uri.path
-          if (path != null) {
-            val selection = "${MediaStore.Video.Media.DATA} = ?"
-            contentResolver.query(
-              MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
-              projection,
-              selection,
-              arrayOf(path),
-              null,
-            )?.use { cursor ->
-              if (cursor.moveToFirst()) {
-                val idx = cursor.getColumnIndex(MediaStore.Video.Media.DURATION)
-                if (idx >= 0) {
-                  val dur = cursor.getLong(idx)
-                  if (dur > 0L) return dur
-                }
-              }
-            }
-          }
-        }
-      }
-      val retriever = android.media.MediaMetadataRetriever()
-      try {
-        if (uri.scheme == "file") {
-          retriever.setDataSource(uri.path)
-        } else {
-          retriever.setDataSource(this, uri)
-        }
-        retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
-      } finally {
-        runCatching { retriever.release() }
-      }
-    }.getOrDefault(0L)
-  }
-
-  private fun updateRecentlyPlayedDurationIfAvailable() {
-    lifecycleScope.launch(Dispatchers.IO) {
-      val durMs = runCatching {
-        (MPVLib.getPropertyDouble("duration") ?: 0.0).times(1000).toLong()
-      }.getOrDefault(0L)
-      if (durMs > 0L) {
-        val uri = extractUriFromIntent(intent) ?: return@launch
-        val filePath = when (uri.scheme) {
-          "file" -> uri.path ?: uri.toString()
-          "content" -> {
-            contentResolver.query(
-              uri,
-              arrayOf(MediaStore.MediaColumns.DATA),
-              null,
-              null,
-              null,
-            )?.use { cursor ->
-              if (cursor.moveToFirst()) {
-                val columnIndex = cursor.getColumnIndex(MediaStore.MediaColumns.DATA)
-                if (columnIndex != -1) cursor.getString(columnIndex) else null
-              } else null
-            } ?: uri.toString()
-          }
-          else -> uri.toString()
-        }
-        val fileSize = runCatching {
-          MPVLib.getPropertyDouble("file-size")?.toLong()
-            ?: MPVLib.getPropertyDouble("stream-end")?.toLong()
-            ?: 0L
-        }.getOrDefault(0L)
-        val width = runCatching {
-          MPVLib.getPropertyInt("width") ?: MPVLib.getPropertyInt("video-params/w") ?: 0
-        }.getOrDefault(0)
-        val height = runCatching {
-          MPVLib.getPropertyInt("height") ?: MPVLib.getPropertyInt("video-params/h") ?: 0
-        }.getOrDefault(0)
-        val videoTitle = runCatching {
-          MPVLib.getPropertyString("media-title")
-        }.getOrNull()?.takeIf { it.isNotBlank() && it != fileName }
-
-        RecentlyPlayedOps.updateVideoMetadata(
-          filePath = filePath,
-          videoTitle = videoTitle,
-          duration = durMs,
-          fileSize = fileSize,
-          width = width,
-          height = height,
-        )
-      }
-    }
-  }
-
   /**
    * Generate a unique identifier for this media for playback state/history.
    *
@@ -3389,13 +2997,6 @@ class PlayerActivity :
         TAG,
         "Using network file identifier: $identifier (connection: $networkConnectionId, path: $networkFilePath)",
       )
-      return identifier
-    }
-
-    val explicitFilePath = intent.getStringExtra("file_path")
-    if (!explicitFilePath.isNullOrBlank()) {
-      val identifier = app.marlboroadvance.mpvex.utils.media.MediaIdentifier.forLocalPath(explicitFilePath)
-      Log.d(TAG, "Using explicit file path identifier: $identifier (path: $explicitFilePath)")
       return identifier
     }
 
@@ -3459,10 +3060,6 @@ class PlayerActivity :
    * session and would not be a stable key.
    */
   private fun resolveStableLocalPath(uri: Uri): String? = runCatching {
-    val explicitFilePath = intent.getStringExtra("file_path")
-    if (!explicitFilePath.isNullOrBlank() && (uri == extractUriFromIntent(intent) || playlistIndex <= 0)) {
-      return explicitFilePath
-    }
     when (uri.scheme) {
       "file" -> uri.path
       "content" -> {
@@ -3505,13 +3102,7 @@ class PlayerActivity :
         val nameIdx = cursor.getColumnIndex(MediaStore.MediaColumns.DISPLAY_NAME)
         val relative = if (relIdx != -1) cursor.getString(relIdx) else null
         val name = if (nameIdx != -1) cursor.getString(nameIdx) else null
-        if (!relative.isNullOrBlank() && !name.isNullOrBlank()) {
-          val relPath = "$relative$name".trimStart('/')
-          val storageDir = android.os.Environment.getExternalStorageDirectory().absolutePath.trimEnd('/')
-          "$storageDir/$relPath"
-        } else {
-          null
-        }
+        if (!relative.isNullOrBlank() && !name.isNullOrBlank()) "$relative$name" else null
       } else {
         null
       }

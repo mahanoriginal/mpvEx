@@ -341,7 +341,7 @@ object SearchablePreferences {
             add(SearchablePreference(
                 titleRes = R.string.pref_folders_title,
                 summaryRes = R.string.pref_folders_summary,
-                keywords = listOf("folders", "blacklist", "hide", "exclude", "manage"),
+                keywords = listOf("folders", "whitelist", "allowlist", "library", "subfolders", "manage"),
                 category = "Folders",
                 screen = FoldersPreferencesScreen,
             ))
@@ -388,11 +388,11 @@ object SearchablePreferences {
                 screen = DecoderPreferencesScreen,
             ))
             add(SearchablePreference(
-                titleRes = R.string.pref_anime4k_title,
-                summaryRes = R.string.pref_anime4k_summary,
-                keywords = listOf("anime4k", "upscale", "shader", "anime", "upscale"),
-                category = "Decoder",
-                screen = DecoderPreferencesScreen,
+                titleRes = R.string.pref_enhancer_title,
+                summaryRes = R.string.pref_enhancer_summary,
+                keywords = listOf("enhancer", "ai", "anime4k", "shader", "upscale", "movies", "anime", "sharpen", "deband"),
+                category = "Enhancer",
+                screen = EnhancerPresetsScreen,
             ))
 
             // Subtitle preferences

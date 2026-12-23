@@ -50,7 +50,9 @@ import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import java.io.File
 import androidx.documentfile.provider.DocumentFile
+import app.marlboroadvance.mpvex.domain.enhancer.EnhancerManager
 import app.marlboroadvance.mpvex.preferences.AdvancedPreferences
+import app.marlboroadvance.mpvex.preferences.DecoderPreferences
 import kotlin.properties.ReadOnlyProperty
 import kotlin.reflect.KProperty
 
@@ -86,6 +88,8 @@ class PlayerViewModel(
   private val audioPreferences: AudioPreferences by inject()
   private val subtitlesPreferences: SubtitlesPreferences by inject()
   private val advancedPreferences: AdvancedPreferences by inject()
+  private val decoderPreferences: DecoderPreferences by inject()
+  private val enhancerManager: EnhancerManager by inject()
   private val json: Json by inject()
   private val playbackStateDao: app.marlboroadvance.mpvex.database.dao.PlaybackStateDao by inject()
 
@@ -1780,6 +1784,53 @@ class PlayerViewModel(
     }
 
     playerUpdate.value = PlayerUpdates.ShowText(if (newState) "V-Flip On" else "V-Flip Off")
+  }
+
+
+  // ==================== AI Video Enhancer (GLSL Shaders) ====================
+
+  private val enhancerController by lazy {
+    AiEnhancerToggleController(
+      scope = viewModelScope,
+      resolvePreset = { preset, includeWipe ->
+        enhancerManager.resolvePresetChain(preset, includeSplitWipe = includeWipe)
+      },
+      mpvBridge = LiveMpvShaderBridge(decoderPreferences),
+    )
+  }
+
+  val aiEnhancerState: StateFlow<AiEnhancerUiState>
+    get() = enhancerController.state
+
+  fun toggleAiEnhancer() {
+    val preset = EnhancerManager.presetById(decoderPreferences.defaultEnhancerPresetId.get())
+    enhancerController.toggle(preset)
+  }
+
+  fun selectEnhancerPreset(presetId: String, applyImmediately: Boolean = true) {
+    decoderPreferences.defaultEnhancerPresetId.set(presetId)
+    val preset = EnhancerManager.presetById(presetId)
+    if (applyImmediately) {
+      enhancerController.setEnabled(enabled = true, preset = preset, animateWipe = true)
+    }
+  }
+
+  fun applyInitialEnhancerIfEnabled() {
+    val preset = EnhancerManager.presetById(decoderPreferences.defaultEnhancerPresetId.get())
+    if (decoderPreferences.enhancerActiveByDefault.get()) {
+      enhancerController.setEnabled(enabled = true, preset = preset, animateWipe = false)
+    } else if (aiEnhancerState.value.isEnabled) {
+      enhancerController.setEnabled(enabled = true, preset = preset, animateWipe = false)
+    }
+  }
+
+  fun cancelEnhancerWipeKeepState() {
+    val preset = EnhancerManager.presetById(decoderPreferences.defaultEnhancerPresetId.get())
+    enhancerController.cancelWipeKeepState(preset)
+  }
+
+  fun clearAiEnhancerError() {
+    enhancerController.clearError()
   }
 
   // ==================== Utility ====================

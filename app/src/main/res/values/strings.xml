@@ -28,6 +28,8 @@
   <string name="pref_appearance_show_unplayed_old_video_label_summary">Display a \"New\" label on videos added within specified days that have never been played</string>
   <string name="pref_appearance_unplayed_old_video_days_title">Days threshold for new video label</string>
   <string name="pref_appearance_unplayed_old_video_days_summary">Videos added within the last %d days without playback history will be marked as new</string>
+  <string name="pref_appearance_show_network_thumbnails_title">Show network thumbnails (Experimental)</string>
+  <string name="pref_appearance_show_network_thumbnails_summary">Generate thumbnails for network streams (May increase data usage on mobile networks)</string>
   <string name="pref_appearance_theme_picker_label">App Theme</string>
   <string name="pref_appearance_auto_scroll_title">Auto-scroll to last played</string>
   <string name="pref_appearance_auto_scroll_summary">Automatically scroll to the last played video when opening video lists</string>
@@ -393,17 +395,17 @@
   <!-- Media Info Activity -->
   <string name="pref_player_use_precise_seeking">Use precise seeking</string>
   <!-- Folders Preferences -->
-  <string name="pref_folders_title">Folders</string>
-  <string name="pref_folders_summary">Manage folder blacklist</string>
-  <string name="pref_folders_empty_title">No blacklisted folders</string>
-  <string name="pref_folders_empty_message">Tap the button below to add folders you want to hide from the folder list</string>
-  <string name="pref_folders_add_folder">Add Folder to Blacklist</string>
+  <string name="pref_folders_title">Whitelisted Folders</string>
+  <string name="pref_folders_summary">Choose which folders are scanned and shown in your library</string>
+  <string name="pref_folders_empty_title">No whitelisted folders</string>
+  <string name="pref_folders_empty_message">Tap the button below to choose folders you want indexed in your library</string>
+  <string name="pref_folders_add_folder">Add Folders to Whitelist</string>
   <string name="pref_folders_select_folders">Select folder/s</string>
   <string name="pref_folders_loading">Loading folders…</string>
   <string name="pref_folders_no_folders">No folders found</string>
-  <string name="pref_folders_clear_all">Clear all blacklisted folders</string>
-  <string name="pref_folders_clear_all_confirm_title">Clear all blacklisted folders?</string>
-  <string name="pref_folders_clear_all_confirm_message">This will remove all folders from the blacklist. You can add them back later.</string>
+  <string name="pref_folders_clear_all">Clear all whitelisted folders</string>
+  <string name="pref_folders_clear_all_confirm_title">Clear all whitelisted folders?</string>
+  <string name="pref_folders_clear_all_confirm_message">This will clear your folder whitelist. No videos will be shown until you select folders again.</string>
   <string name="pref_folders_blacklist">Blacklist</string>
   <string name="pref_folders_blacklisted">Folder(s) blacklisted</string>
   <!-- M3U Playlist Strings -->
@@ -507,4 +509,15 @@
   <string name="playlist_refresh_success">Playlist refreshed successfully</string>
   <string name="playlist_refresh_error">Failed to refresh playlist: %s</string>
   <string name="playlist_m3u_badge">M3U</string>
+  <!-- Folder Whitelist & Video Enhancer -->
+  <string name="pref_folders_include_subfolders_title">Include subfolders</string>
+  <string name="pref_folders_include_subfolders_summary">Also index nested subdirectories inside whitelisted folders</string>
+  <string name="whitelist_empty_library_title">Select folders to build your library</string>
+  <string name="whitelist_empty_library_message">Only videos inside folders you explicitly allow will be scanned and shown here.</string>
+  <string name="whitelist_select_folders_cta">Select Folders</string>
+  <string name="pref_enhancer_title">Enhancer Presets</string>
+  <string name="pref_enhancer_summary">Real-time GLSL shader presets for Anime and Movies</string>
+  <string name="pref_enhancer_auto_enable_title">Enable AI enhancer automatically</string>
+  <string name="pref_enhancer_auto_enable_summary">Start playback with your Default Enhancer active</string>
+  <string name="player_ai_toggle_label">AI</string>
 </resources>

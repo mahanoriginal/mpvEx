@@ -1,6 +1,5 @@
 package app.marlboroadvance.mpvex.di
 
-import app.marlboroadvance.mpvex.database.MpvExDatabase
 import app.marlboroadvance.mpvex.preferences.AdvancedPreferences
 import app.marlboroadvance.mpvex.preferences.AppearancePreferences
 import app.marlboroadvance.mpvex.preferences.AudioPreferences
@@ -31,5 +30,5 @@ val PreferencesModule =
     singleOf(::AdvancedPreferences)
     single { BrowserPreferences(get(), androidContext()) }
     singleOf(::FoldersPreferences)
-    singleOf(::SettingsManager)
+    single { SettingsManager(androidContext(), get()) }
   }

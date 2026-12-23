@@ -64,7 +64,6 @@ import app.marlboroadvance.mpvex.preferences.GesturePreferences
 import app.marlboroadvance.mpvex.preferences.preference.collectAsState
 import app.marlboroadvance.mpvex.presentation.Screen
 import app.marlboroadvance.mpvex.presentation.components.pullrefresh.PullRefreshBox
-import app.marlboroadvance.mpvex.ui.browser.cards.M3UVideoCard
 import app.marlboroadvance.mpvex.ui.browser.cards.VideoCard
 import app.marlboroadvance.mpvex.ui.browser.components.BrowserTopBar
 import app.marlboroadvance.mpvex.ui.browser.selection.rememberSelectionManager
@@ -453,18 +452,7 @@ data class PlaylistDetailScreen(val playlistId: Int) : Screen {
           modifier = Modifier.fillMaxSize().padding(padding),
           onRefresh = {
             val isM3uPlaylist = playlist?.isM3uPlaylist == true
-            if (isM3uPlaylist) {
-              val result = viewModel.refreshM3UPlaylist()
-              result
-                .onSuccess {
-                  Toast.makeText(context, "Playlist refreshed successfully", Toast.LENGTH_SHORT).show()
-                }
-                .onFailure { error ->
-                  Toast.makeText(context, "Failed to refresh: ${error.message}", Toast.LENGTH_LONG).show()
-                }
-            } else {
-              viewModel.refreshNow()
-            }
+            viewModel.refreshNow()
           },
         ) {
           PlaylistVideoListContent(
@@ -651,24 +639,13 @@ private fun PlaylistVideoListContent(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
               ) {
-                // Use M3UVideoCard for streaming URLs, VideoCard for local files
-                if (isM3uPlaylist) {
-                  M3UVideoCard(
-                    title = item.video.displayName,
-                    url = item.video.path,
-                    onClick = { onVideoItemClick(item) },
-                    onLongClick = { onVideoItemLongClick(item) },
-                    isSelected = selectionManager.isSelected(item),
-                    isRecentlyPlayed = item.playlistItem.id == mostRecentlyPlayedItem?.playlistItem?.id,
-                    modifier = Modifier.weight(1f),
-                  )
-                } else {
-                  VideoCard(
+                // Render local video card
+                VideoCard(
                     video = item.video,
                     progressPercentage = progressPercentage,
                     isRecentlyPlayed = item.playlistItem.id == mostRecentlyPlayedItem?.playlistItem?.id,
                     isSelected = selectionManager.isSelected(item),
-                    onClick = { onVideoItemClick(item) },
+                    onClick = { onVideoItemClick(item),
                     onLongClick = { onVideoItemLongClick(item) },
                     onThumbClick = if (tapThumbnailToSelect) {
                       { onVideoItemLongClick(item) }

@@ -255,13 +255,4 @@ class PlaylistDetailViewModel(
     val newOrder = currentItems.map { it.playlistItem.id }
     playlistRepository.reorderPlaylistItems(playlistId, newOrder)
   }
-
-  suspend fun refreshM3UPlaylist(): Result<Unit> {
-    return try {
-      _isLoading.value = true
-      playlistRepository.refreshM3UPlaylist(playlistId)
-    } finally {
-      _isLoading.value = false
-    }
-  }
 }

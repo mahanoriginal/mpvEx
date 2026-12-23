@@ -175,7 +175,7 @@ fun PlayerSheets(
         onStartTimer = onStartSleepTimer,
         onDismissRequest = onDismissRequest,
         onEnterFiltersPanel = { onOpenPanel(Panels.VideoFilters) },
-        onAnime4KChanged = { },
+        onSelectEnhancerPreset = { presetId -> viewModel.selectEnhancerPreset(presetId, applyImmediately = true) },
       )
     }
 

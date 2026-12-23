@@ -135,18 +135,6 @@ class PlaylistViewModel(
     return repository.createPlaylist(name)
   }
 
-  suspend fun createM3UPlaylist(url: String): Result<Long> {
-    return repository.createM3UPlaylist(url)
-  }
-
-  suspend fun createM3UPlaylistFromFile(uri: android.net.Uri): Result<Long> {
-    return repository.createM3UPlaylistFromFile(getApplication(), uri)
-  }
-
-  suspend fun refreshM3UPlaylist(playlistId: Int): Result<Unit> {
-    return repository.refreshM3UPlaylist(playlistId)
-  }
-
   suspend fun deletePlaylist(playlist: PlaylistEntity) {
     repository.deletePlaylist(playlist)
   }

@@ -1,9 +1,9 @@
 package app.marlboroadvance.mpvex.di
 
-import app.marlboroadvance.mpvex.domain.anime4k.Anime4KManager
-import org.koin.dsl.module
+import app.marlboroadvance.mpvex.domain.enhancer.EnhancerManager
 import org.koin.android.ext.koin.androidContext
+import org.koin.dsl.module
 
 val domainModule = module {
-    single { Anime4KManager(androidContext()) }
+  single { EnhancerManager(androidContext()) }
 }

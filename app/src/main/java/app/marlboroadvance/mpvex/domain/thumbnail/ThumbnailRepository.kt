@@ -28,7 +28,7 @@ import kotlin.math.max
 class ThumbnailRepository(
   private val context: Context,
 ) {
-  private val diskCacheDimension = 1024
+private val diskCacheDimension = 1024
   private val diskJpegQuality = 85
   private val memoryCache: LruCache<String, Bitmap>
   private val diskDir: File = File(context.filesDir, "thumbnails").apply { mkdirs() }
@@ -73,12 +73,7 @@ class ThumbnailRepository(
   ): Bitmap? =
     withContext(Dispatchers.IO) {
       val key = thumbnailKey(video, widthPx, heightPx)
-
-      if (isNetworkUrl(video.path)) {
-        return@withContext null
-      }
-
-      memoryCache.get(key)?.let { return@withContext it }
+memoryCache.get(key)?.let { return@withContext it }
 
       ongoingOperations[key]?.let {
         return@withContext it.await()
@@ -92,12 +87,7 @@ class ThumbnailRepository(
               _thumbnailReadyKeys.tryEmit(key)
               return@async thumbnail
             }
-
-            if (isNetworkUrl(video.path)) {
-              return@async null
-            }
-
-            // Check if this video should use MediaStore
+// Check if this video should use MediaStore
             val videoKey = videoBaseKey(video)
             val thumbnail = if (useMediaStoreForVideo.containsKey(videoKey)) {
               // Use MediaStore for this video
@@ -140,11 +130,7 @@ class ThumbnailRepository(
     heightPx: Int,
   ): Bitmap? =
     withContext(Dispatchers.IO) {
-      if (isNetworkUrl(video.path)) {
-        return@withContext null
-      }
-      
-      val key = thumbnailKey(video, widthPx, heightPx)
+val key = thumbnailKey(video, widthPx, heightPx)
       synchronized(memoryCache) { memoryCache.get(key) }?.let { return@withContext it }
       loadFromDisk(video, widthPx)?.let { thumbnail ->
         synchronized(memoryCache) { memoryCache.put(key, thumbnail) }
@@ -158,11 +144,7 @@ class ThumbnailRepository(
     widthPx: Int,
     heightPx: Int,
   ): Bitmap? {
-    if (isNetworkUrl(video.path)) {
-      return null
-    }
-    
-    val key = thumbnailKey(video, widthPx, heightPx)
+val key = thumbnailKey(video, widthPx, heightPx)
     return synchronized(memoryCache) { memoryCache.get(key) }
   }
 
@@ -195,7 +177,7 @@ class ThumbnailRepository(
     folderJobs.remove(folderId)?.cancel()
     folderJobs[folderId] =
       repositoryScope.launch(Dispatchers.Default) {
-        val filteredVideos = videos.filterNot { isNetworkUrl(it.path) }
+        val filteredVideos = videos
 
         if (filteredVideos.isEmpty() || !isActive) return@launch
 
@@ -256,7 +238,11 @@ class ThumbnailRepository(
 
   private fun diskKey(video: Video): String {
     val baseKey = videoBaseKey(video)
-    return "$baseKey|disk|d$diskCacheDimension"
+    return if (isNetworkUrl(video.path)) {
+      "$baseKey|disk|d$diskCacheDimension|pos3"
+    } else {
+      "$baseKey|disk|d$diskCacheDimension"
+    }
   }
 
   private fun loadFromDisk(video: Video, targetWidthPx: Int = 0): Bitmap? {
@@ -433,6 +419,18 @@ class ThumbnailRepository(
   }
 
   private fun preferredPositionSeconds(video: Video): Double {
+    val isNetworkUrl = isNetworkUrl(video.path)
+    
+    if (isNetworkUrl) {
+      val durationSec = video.duration / 1000.0
+      
+      if (durationSec > 0.0) {
+        return 2.0.coerceIn(0.0, max(0.0, durationSec - 0.1))
+      }
+      
+      return 2.0
+    }
+    
     val durationSec = video.duration / 1000.0
     
     if (durationSec <= 0.0 || durationSec < 20.0) return 0.0

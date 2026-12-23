@@ -8,45 +8,9 @@ import androidx.core.net.toUri
 import app.marlboroadvance.mpvex.BuildConfig
 import app.marlboroadvance.mpvex.domain.media.model.Video
 import app.marlboroadvance.mpvex.ui.player.PlayerActivity
-import app.marlboroadvance.mpvex.utils.history.RecentlyPlayedOps
-import `is`.xyz.mpv.Utils
 import java.io.File
 
-/**
- * Central entry point for video playback operations.
- *
- * ## Architecture
- *
- * **MediaUtils.playFile()** - High-level API (this class)
- * - Called by UI components (Video List, FAB buttons, dialogs)
- * - Creates Intent and launches PlayerActivity
- * - Handles Video objects, URI strings, and file paths
- *
- * **BaseMPVView.playFile()** - Low-level MPV control (library)
- * - Called internally by PlayerActivity.onCreate()
- * - **Do not call directly from UI code**
- *
- * ## Flow
- * ```
- * UI → MediaUtils.playFile() → Intent → PlayerActivity → BaseMPVView.playFile() → MPV
- * ```
- *
- * ## Special Cases
- * External apps use ACTION_SEND/ACTION_VIEW intents directly to PlayerActivity,
- * bypassing MediaUtils.
- */
 object MediaUtils {
-  /**
-   * Play video content from any source.
-   *
-   * Supports:
-   * - Video objects (from media library)
-   * - URI strings (http://, content://, file://)
-   * - File paths (absolute or relative)
-   *
-   * @param source Video object, URI string, android.net.Uri, or file path
-   * @param launchSource Analytics identifier (e.g., "open_file", "recently_played")
-   */
   fun playFile(
     source: Any,
     context: Context,
@@ -57,46 +21,27 @@ object MediaUtils {
         is Video -> {
           val intent = Intent(Intent.ACTION_VIEW, source.uri)
           intent.setClass(context, PlayerActivity::class.java)
-          intent.putExtra("internal_launch", true) // Enables subtitle autoload
-          intent.putExtra("file_path", source.path)
+          intent.putExtra("internal_launch", true)
           launchSource?.let { intent.putExtra("launch_source", it) }
-          
-          // For playlist items, pass the title so it shows correctly in the player
-          if (launchSource != null && (launchSource.contains("playlist") || launchSource == "m3u_playlist")) {
+          if (launchSource != null && launchSource.contains("playlist")) {
             intent.putExtra("title", source.displayName)
           }
-          
           context.startActivity(intent)
           return
         }
 
         is String -> {
           if (source.isBlank()) return
-          // Handle file paths with # characters properly
           if (source.startsWith("/") || source.startsWith("file://")) {
-            // It's a local file path - create URI safely
-            val filePath = if (source.startsWith("file://")) {
-              source.removePrefix("file://")
-            } else {
-              source
-            }
-            val file = java.io.File(filePath)
-            val intent = Intent(Intent.ACTION_VIEW, Uri.fromFile(file))
-            intent.setClass(context, PlayerActivity::class.java)
-            intent.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            intent.putExtra("file_path", file.absolutePath)
-            launchSource?.let { intent.putExtra("launch_source", it) }
-            context.startActivity(intent)
-            return
+            val filePath = source.removePrefix("file://")
+            Uri.fromFile(File(filePath))
           } else {
-            // It's likely a network URI - parse normally
             val parsedUri = source.toUri()
             parsedUri.scheme?.let { parsedUri } ?: "file://$source".toUri()
           }
         }
 
-        is android.net.Uri -> source
+        is Uri -> source
         else -> {
           android.util.Log.e("MediaUtils", "Unsupported source type: ${source::class.java}")
           return
@@ -111,81 +56,21 @@ object MediaUtils {
     context.startActivity(intent)
   }
 
-  /**
-   * @deprecated Use RecentlyPlayedOps.getLastPlayed() directly
-   */
-  @Deprecated(
-    message = "Use RecentlyPlayedOps.getLastPlayed() directly",
-    replaceWith =
-      ReplaceWith(
-        "RecentlyPlayedOps.getLastPlayed()",
-        "app.marlboroadvance.mpvex.utils.history.RecentlyPlayedOps",
-      ),
-  )
-  suspend fun getRecentlyPlayedFile(): String? = RecentlyPlayedOps.getLastPlayed()
-
-  /**
-   * @deprecated Use RecentlyPlayedOps.hasRecentlyPlayed() directly
-   */
-  @Deprecated(
-    message = "Use RecentlyPlayedOps.hasRecentlyPlayed() directly",
-    replaceWith =
-      ReplaceWith(
-        "RecentlyPlayedOps.hasRecentlyPlayed()",
-        "app.marlboroadvance.mpvex.utils.history.RecentlyPlayedOps",
-      ),
-  )
-  suspend fun hasRecentlyPlayedFile(): Boolean = RecentlyPlayedOps.hasRecentlyPlayed()
-
-  /**
-   * Validate URL structure and protocol support.
-   * Checks only URL format and MPV protocol support (http, https, rtsp, rtmp, etc.).
-   * Network errors are detected when MPV attempts to open the stream.
-   */
-  fun isURLValid(url: String): Boolean =
-    url.toUri().let { uri ->
-      val structureOk =
-        uri.isHierarchical && !uri.isRelative && (!uri.host.isNullOrBlank() || !uri.path.isNullOrBlank())
-      structureOk && Utils.PROTOCOLS.contains(uri.scheme)
-    }
-
-  /**
-   * Share videos via system share sheet.
-   *
-   * Uses ACTION_SEND for single video, ACTION_SEND_MULTIPLE for multiple videos.
-   */
   fun shareVideos(
     context: Context,
     videos: List<Video>,
   ) {
-    if (videos.isEmpty()) {
-      android.util.Log.w("MediaUtils", "Cannot share: video list is empty")
-      return
-    }
+    if (videos.isEmpty()) return
 
-    fun toSharableUri(v: Video): android.net.Uri? =
+    fun toSharableUri(v: Video): Uri? =
       v.uri.takeIf { it.scheme.equals("content", true) } ?: run {
-        try {
+        runCatching {
           FileProvider.getUriForFile(context, BuildConfig.APPLICATION_ID + ".provider", File(v.path))
-        } catch (e: IllegalArgumentException) {
-          android.util.Log.e("MediaUtils", "FileProvider failed for ${v.path}: ${e.message}")
-          null
-        } catch (e: Exception) {
-          android.util.Log.e("MediaUtils", "Failed to generate URI for ${v.path}", e)
-          null
-        }
+        }.getOrNull()
       }
 
     val uris = videos.mapNotNull { toSharableUri(it) }
-
-    if (uris.isEmpty()) {
-      android.util.Log.w("MediaUtils", "Cannot share: no valid URIs generated for any videos")
-      return
-    }
-
-    if (uris.size < videos.size) {
-      android.util.Log.w("MediaUtils", "Only ${uris.size}/${videos.size} videos could be shared")
-    }
+    if (uris.isEmpty()) return
 
     val intent =
       if (uris.size == 1) {
@@ -216,5 +101,4 @@ object MediaUtils {
       ),
     )
   }
-
 }

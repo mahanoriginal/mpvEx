@@ -1,15 +1,7 @@
 package app.marlboroadvance.mpvex.ui.browser.videolist
 
 import android.content.Intent
-import android.os.Environment
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
-import app.marlboroadvance.mpvex.utils.media.OpenDocumentTreeContract
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -21,22 +13,18 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.AccessTime
-import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.Title
 import androidx.compose.material.icons.filled.VideoLibrary
-import androidx.compose.material.icons.filled.ViewModule
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FloatingActionButton
@@ -61,7 +49,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -74,26 +61,18 @@ import app.marlboroadvance.mpvex.domain.media.model.Video
 import app.marlboroadvance.mpvex.domain.thumbnail.ThumbnailRepository
 import app.marlboroadvance.mpvex.preferences.AppearancePreferences
 import app.marlboroadvance.mpvex.preferences.BrowserPreferences
-import app.marlboroadvance.mpvex.preferences.FolderViewMode
 import app.marlboroadvance.mpvex.preferences.GesturePreferences
 import app.marlboroadvance.mpvex.preferences.MediaLayoutMode
-import app.marlboroadvance.mpvex.preferences.PlayerPreferences
 import app.marlboroadvance.mpvex.preferences.SortOrder
 import app.marlboroadvance.mpvex.preferences.VideoSortType
 import app.marlboroadvance.mpvex.preferences.preference.collectAsState
 import app.marlboroadvance.mpvex.presentation.Screen
 import app.marlboroadvance.mpvex.presentation.components.pullrefresh.PullRefreshBox
-import app.marlboroadvance.mpvex.BuildConfig
+import app.marlboroadvance.mpvex.ui.browser.LocalNavigationBarHeight
 import app.marlboroadvance.mpvex.ui.browser.cards.VideoCard
-import app.marlboroadvance.mpvex.ui.browser.components.BrowserBottomBar
 import app.marlboroadvance.mpvex.ui.browser.components.BrowserTopBar
 import app.marlboroadvance.mpvex.ui.browser.dialogs.AddToPlaylistDialog
-import app.marlboroadvance.mpvex.ui.browser.dialogs.DeleteConfirmationDialog
-import app.marlboroadvance.mpvex.ui.browser.dialogs.FileOperationProgressDialog
-import app.marlboroadvance.mpvex.ui.browser.dialogs.FolderPickerDialog
 import app.marlboroadvance.mpvex.ui.browser.dialogs.GridColumnSelector
-import app.marlboroadvance.mpvex.ui.browser.dialogs.LoadingDialog
-import app.marlboroadvance.mpvex.ui.browser.dialogs.RenameDialog
 import app.marlboroadvance.mpvex.ui.browser.dialogs.SortDialog
 import app.marlboroadvance.mpvex.ui.browser.dialogs.ViewModeSelector
 import app.marlboroadvance.mpvex.ui.browser.dialogs.VisibilityToggle
@@ -101,9 +80,11 @@ import app.marlboroadvance.mpvex.ui.browser.fab.FabScrollHelper
 import app.marlboroadvance.mpvex.ui.browser.selection.SelectionManager
 import app.marlboroadvance.mpvex.ui.browser.selection.rememberSelectionManager
 import app.marlboroadvance.mpvex.ui.browser.states.EmptyState
+import app.marlboroadvance.mpvex.ui.mediainfo.MediaInfoActivity
+import app.marlboroadvance.mpvex.ui.preferences.PreferencesScreen
 import app.marlboroadvance.mpvex.ui.utils.LocalBackStack
 import app.marlboroadvance.mpvex.utils.history.RecentlyPlayedOps
-import app.marlboroadvance.mpvex.utils.media.CopyPasteOps
+import app.marlboroadvance.mpvex.utils.media.MediaLibraryEvents
 import app.marlboroadvance.mpvex.utils.media.MediaUtils
 import app.marlboroadvance.mpvex.utils.sort.SortUtils
 import kotlinx.coroutines.launch
@@ -114,7 +95,6 @@ import my.nanihadesuka.compose.ScrollbarSettings
 import org.koin.compose.koinInject
 import java.io.File
 import kotlin.math.roundToInt
-
 
 @Serializable
 data class VideoListScreen(
@@ -128,11 +108,9 @@ data class VideoListScreen(
     val coroutineScope = rememberCoroutineScope()
     val backstack = LocalBackStack.current
     val browserPreferences = koinInject<BrowserPreferences>()
-    val playerPreferences = koinInject<PlayerPreferences>()
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
-    val navigationBarHeight = app.marlboroadvance.mpvex.ui.browser.LocalNavigationBarHeight.current
+    val navigationBarHeight = LocalNavigationBarHeight.current
 
-    // ViewModel
     val viewModel: VideoListViewModel =
       viewModel(
         key = "VideoListViewModel_$bucketId",
@@ -144,10 +122,7 @@ data class VideoListScreen(
     val hasCompletedInitialLoad by viewModel.hasCompletedInitialLoad.collectAsState()
     val recentlyPlayedFilePath by viewModel.recentlyPlayedFilePath.collectAsState()
     val lastPlayedInFolderPath by viewModel.lastPlayedInFolderPath.collectAsState()
-    val playlistMode by playerPreferences.playlistMode.collectAsState()
-    val videosWereDeletedOrMoved by viewModel.videosWereDeletedOrMoved.collectAsState()
 
-    // Sorting
     val videoSortType by browserPreferences.videoSortType.collectAsState()
     val videoSortOrder by browserPreferences.videoSortOrder.collectAsState()
     val sortedVideosWithInfo =
@@ -161,112 +136,40 @@ data class VideoListScreen(
           } else {
             videos
           }
-          val sortedVideos = SortUtils.sortVideos(baseVideos, videoSortType, videoSortOrder)
-          // Maintain the playback info mapping — O(1) lookup per item
-          sortedVideos.map { video ->
+          SortUtils.sortVideos(baseVideos, videoSortType, videoSortOrder).map { video ->
             infoById[video.id] ?: VideoWithPlaybackInfo(video)
           }
         }
       }
 
-    // Selection manager
     val selectionManager =
       rememberSelectionManager(
         items = sortedVideosWithInfo.map { it.video },
         getId = { it.id },
-        onDeleteItems = { items, _ -> viewModel.deleteVideos(items) },
-        onRenameItem = { video, newName -> viewModel.renameVideo(video, newName) },
+        onDeleteItems = { _, _ -> Pair(0, 0) },
         onOperationComplete = { viewModel.refresh() },
       )
 
-    // UI State
     val isRefreshing = remember { mutableStateOf(false) }
     val sortDialogOpen = rememberSaveable { mutableStateOf(false) }
-    val deleteDialogOpen = rememberSaveable { mutableStateOf(false) }
-    val renameDialogOpen = rememberSaveable { mutableStateOf(false) }
     val addToPlaylistDialogOpen = rememberSaveable { mutableStateOf(false) }
-
-    // Copy/Move state
-    val folderPickerOpen = rememberSaveable { mutableStateOf(false) }
-    val operationType = remember { mutableStateOf<CopyPasteOps.OperationType?>(null) }
-    val progressDialogOpen = rememberSaveable { mutableStateOf(false) }
-    val operationProgress by CopyPasteOps.operationProgress.collectAsState()
-    val treePickerLauncher =
-      rememberLauncherForActivityResult(OpenDocumentTreeContract()) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        val selectedVideos = selectionManager.getSelectedItems()
-        if (selectedVideos.isEmpty() || operationType.value == null) return@rememberLauncherForActivityResult
-
-        runCatching {
-          context.contentResolver.takePersistableUriPermission(
-            uri,
-            Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
-          )
-        }
-
-        progressDialogOpen.value = true
-        coroutineScope.launch {
-          when (operationType.value) {
-            is CopyPasteOps.OperationType.Copy -> {
-              CopyPasteOps.copyFilesToTreeUri(context, selectedVideos, uri)
-            }
-
-            is CopyPasteOps.OperationType.Move -> {
-              CopyPasteOps.moveFilesToTreeUri(context, selectedVideos, uri)
-            }
-
-            else -> {}
-          }
-        }
-      }
-
-    // Private space state
-    val movingToPrivateSpace = rememberSaveable { mutableStateOf(false) }
-    val showPrivateSpaceCompletionDialog = rememberSaveable { mutableStateOf(false) }
-    val privateSpaceMovedCount = remember { mutableIntStateOf(0) }
-
     val displayFolderName = videos.firstOrNull()?.bucketDisplayName ?: folderName
-
-    // FAB visibility state
     val isFabVisible = remember { mutableStateOf(true) }
 
-    // Bottom bar animation state
-    var showFloatingBottomBar by remember { mutableStateOf(false) }
-    val animationDuration = 300
-
-    // Handle selection mode changes with animation
-    LaunchedEffect(selectionManager.isInSelectionMode) {
-      if (selectionManager.isInSelectionMode) {
-        // Entering selection mode: Show floating bar immediately
-        showFloatingBottomBar = true
-      } else {
-        // Exiting selection mode: Hide floating bar
-        showFloatingBottomBar = false
-      }
-    }
-
-    // Predictive back: Only intercept when in selection mode
     BackHandler(enabled = selectionManager.isInSelectionMode) {
       selectionManager.clear()
     }
 
-    // Listen for lifecycle resume events to refresh playback progress when returning from player
     DisposableEffect(lifecycleOwner) {
       var isFirstResume = true
       val observer =
         LifecycleEventObserver { _, event ->
           if (event == Lifecycle.Event.ON_RESUME) {
-            if (isFirstResume) {
-              isFirstResume = false
-            } else {
-              viewModel.refreshPlaybackInfo()
-            }
+            if (isFirstResume) isFirstResume = false else viewModel.refreshPlaybackInfo()
           }
         }
       lifecycleOwner.lifecycle.addObserver(observer)
-      onDispose {
-        lifecycleOwner.lifecycle.removeObserver(observer)
-      }
+      onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     Scaffold(
@@ -277,25 +180,20 @@ data class VideoListScreen(
           selectedCount = selectionManager.selectedCount,
           totalCount = sortedVideosWithInfo.size,
           onBackClick = {
-            if (selectionManager.isInSelectionMode) {
-              selectionManager.clear()
-            } else {
-              backstack.removeLastOrNull()
-            }
+            if (selectionManager.isInSelectionMode) selectionManager.clear() else backstack.removeLastOrNull()
           },
           onCancelSelection = { selectionManager.clear() },
           onSortClick = { sortDialogOpen.value = true },
-          onSettingsClick = {
-            backstack.add(app.marlboroadvance.mpvex.ui.preferences.PreferencesScreen)
-          },
+          onSettingsClick = { backstack.add(PreferencesScreen) },
           isSingleSelection = selectionManager.isSingleSelection,
           onInfoClick = {
             if (selectionManager.isSingleSelection) {
               val video = selectionManager.getSelectedItems().firstOrNull()
               if (video != null) {
-                val intent = Intent(context, app.marlboroadvance.mpvex.ui.mediainfo.MediaInfoActivity::class.java)
-                intent.action = Intent.ACTION_VIEW
-                intent.data = video.uri
+                val intent = Intent(context, MediaInfoActivity::class.java).apply {
+                  action = Intent.ACTION_VIEW
+                  data = video.uri
+                }
                 context.startActivity(intent)
                 selectionManager.clear()
               }
@@ -306,13 +204,10 @@ data class VideoListScreen(
           onSelectAll = { selectionManager.selectAll() },
           onInvertSelection = { selectionManager.invertSelection() },
           onDeselectAll = { selectionManager.clear() },
-          onAddToPlaylistClick = if (!BuildConfig.ENABLE_UPDATE_FEATURE) {
-            { addToPlaylistDialogOpen.value = true }
-          } else null,
+          onAddToPlaylistClick = { addToPlaylistDialogOpen.value = true },
         )
       },
       floatingActionButton = {
-        val navigationBarHeight = app.marlboroadvance.mpvex.ui.browser.LocalNavigationBarHeight.current
         if (sortedVideosWithInfo.isNotEmpty()) {
           TooltipBox(
             positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
@@ -330,11 +225,8 @@ data class VideoListScreen(
               onClick = {
                 coroutineScope.launch {
                   val folderPath = sortedVideosWithInfo.firstOrNull()?.video?.path?.let { File(it).parent } ?: ""
-                  val recentlyPlayedVideos = RecentlyPlayedOps.getRecentlyPlayed(limit = 100)
-                  val lastPlayedInFolder = recentlyPlayedVideos.firstOrNull {
-                    File(it.filePath).parent == folderPath
-                  }
-
+                  val lastPlayedInFolder = RecentlyPlayedOps.getRecentlyPlayed(limit = 100)
+                    .firstOrNull { File(it.filePath).parent == folderPath }
                   if (lastPlayedInFolder != null) {
                     MediaUtils.playFile(lastPlayedInFolder.filePath, context, "recently_played_button")
                   } else {
@@ -347,10 +239,10 @@ data class VideoListScreen(
             }
           }
         }
-      }
+      },
     ) { padding ->
       val autoScrollToLastPlayed by browserPreferences.autoScrollToLastPlayed.collectAsState()
-      
+
       Box(modifier = Modifier.fillMaxSize()) {
         VideoListContent(
           folderId = bucketId,
@@ -359,7 +251,6 @@ data class VideoListScreen(
           hasCompletedInitialLoad = hasCompletedInitialLoad,
           isRefreshing = isRefreshing,
           recentlyPlayedFilePath = lastPlayedInFolderPath ?: recentlyPlayedFilePath,
-          videosWereDeletedOrMoved = videosWereDeletedOrMoved,
           autoScrollToLastPlayed = autoScrollToLastPlayed,
           onRefresh = { viewModel.refresh() },
           selectionManager = selectionManager,
@@ -367,59 +258,15 @@ data class VideoListScreen(
             if (selectionManager.isInSelectionMode) {
               selectionManager.toggle(video)
             } else {
-              // Always use MediaUtils.playFile which lets PlayerActivity auto-generate playlist
-              // This avoids TransactionTooLargeException from passing large playlists
-              // PlayerActivity will auto-generate playlist from folder if playlistMode is enabled
               MediaUtils.playFile(video, context, "video_list")
             }
           },
           onVideoLongClick = { video -> selectionManager.toggle(video) },
           isFabVisible = isFabVisible,
           modifier = Modifier.padding(padding),
-          showFloatingBottomBar = showFloatingBottomBar,
         )
-        
-        // Floating Material 3 Button Group overlay with animation
-        // Play Store gating is intentionally bypassed here.
-        AnimatedVisibility(
-          visible = showFloatingBottomBar,
-          enter = slideInVertically(
-            animationSpec = tween(durationMillis = animationDuration),
-            initialOffsetY = { fullHeight -> fullHeight }
-          ),
-          exit = slideOutVertically(
-            animationSpec = tween(durationMillis = animationDuration),
-            targetOffsetY = { fullHeight -> fullHeight }
-          ),
-          modifier = Modifier.align(Alignment.BottomCenter)
-        ) {
-          BrowserBottomBar(
-            isSelectionMode = true,
-            onCopyClick = {
-              operationType.value = CopyPasteOps.OperationType.Copy
-              if (CopyPasteOps.canUseDirectFileOperations()) {
-                folderPickerOpen.value = true
-              } else {
-                treePickerLauncher.launch(null)
-              }
-            },
-            onMoveClick = {
-              operationType.value = CopyPasteOps.OperationType.Move
-              if (CopyPasteOps.canUseDirectFileOperations()) {
-                folderPickerOpen.value = true
-              } else {
-                treePickerLauncher.launch(null)
-              }
-            },
-            onRenameClick = { renameDialogOpen.value = true },
-            onDeleteClick = { deleteDialogOpen.value = true },
-            onAddToPlaylistClick = { addToPlaylistDialogOpen.value = true },
-            showRename = selectionManager.isSingleSelection
-          )
-        }
       }
 
-      // Sort Dialog
       VideoSortDialog(
         isOpen = sortDialogOpen.value,
         onDismiss = { sortDialogOpen.value = false },
@@ -430,122 +277,6 @@ data class VideoListScreen(
         onRefresh = { viewModel.refresh() },
       )
 
-      // Delete Dialog
-      DeleteConfirmationDialog(
-        isOpen = deleteDialogOpen.value,
-        onDismiss = { deleteDialogOpen.value = false },
-        onConfirm = { selectionManager.deleteSelected() },
-        itemType = "video",
-        itemCount = selectionManager.selectedCount,
-        itemNames = selectionManager.getSelectedItems().map { it.displayName },
-      )
-
-      // Rename Dialog
-      if (renameDialogOpen.value && selectionManager.isSingleSelection) {
-        val video = selectionManager.getSelectedItems().firstOrNull()
-        if (video != null) {
-          val baseName = video.displayName.substringBeforeLast('.')
-          val extension = "." + video.displayName.substringAfterLast('.', "")
-          RenameDialog(
-            isOpen = true,
-            onDismiss = { renameDialogOpen.value = false },
-            onConfirm = { newName -> selectionManager.renameSelected(newName) },
-            currentName = baseName,
-            itemType = "file",
-            extension = if (extension != ".") extension else null,
-          )
-        }
-      }
-
-      // Folder Picker Dialog
-      FolderPickerDialog(
-        isOpen = folderPickerOpen.value,
-        currentPath =
-          videos.firstOrNull()?.let { File(it.path).parent }
-            ?: Environment.getExternalStorageDirectory().absolutePath,
-        onDismiss = { folderPickerOpen.value = false },
-        onFolderSelected = { destinationPath ->
-          folderPickerOpen.value = false
-          val selectedVideos = selectionManager.getSelectedItems()
-          if (selectedVideos.isNotEmpty() && operationType.value != null) {
-            progressDialogOpen.value = true
-            coroutineScope.launch {
-              when (operationType.value) {
-                is CopyPasteOps.OperationType.Copy -> {
-                  CopyPasteOps.copyFiles(context, selectedVideos, destinationPath)
-                }
-
-                is CopyPasteOps.OperationType.Move -> {
-                  CopyPasteOps.moveFiles(context, selectedVideos, destinationPath)
-                }
-
-                else -> {}
-              }
-            }
-          }
-        },
-      )
-
-      // File Operation Progress Dialog
-      if (operationType.value != null) {
-        FileOperationProgressDialog(
-          isOpen = progressDialogOpen.value,
-          operationType = operationType.value!!,
-          progress = operationProgress,
-          onCancel = {
-            CopyPasteOps.cancelOperation()
-          },
-          onDismiss = {
-            progressDialogOpen.value = false
-            // Set flag if move operation was successful
-            if (operationType.value is CopyPasteOps.OperationType.Move &&
-              operationProgress.isComplete &&
-              operationProgress.error == null
-            ) {
-              viewModel.setVideosWereDeletedOrMoved()
-            }
-            operationType.value = null
-            selectionManager.clear()
-            viewModel.refresh()
-          },
-        )
-      }
-
-      // Private Space Loading Dialog
-      LoadingDialog(
-        isOpen = movingToPrivateSpace.value,
-        message = "Moving to private space...",
-      )
-
-      // Private Space Completion Dialog
-      if (showPrivateSpaceCompletionDialog.value) {
-        androidx.compose.material3.AlertDialog(
-          onDismissRequest = { showPrivateSpaceCompletionDialog.value = false },
-          title = {
-            Text(
-              text = "Moved to Private Space",
-              style = MaterialTheme.typography.headlineSmall,
-            )
-          },
-          text = {
-            Text(
-              text =
-                "Successfully moved ${privateSpaceMovedCount.intValue} video(s) to private space.\n\n" +
-                  "To access private space, long press on the app name at the top of the main screen.",
-              style = MaterialTheme.typography.bodyMedium,
-            )
-          },
-          confirmButton = {
-            androidx.compose.material3.Button(
-              onClick = { showPrivateSpaceCompletionDialog.value = false },
-            ) {
-              Text("Close")
-            }
-          },
-        )
-      }
-
-      // Add to Playlist Dialog
       AddToPlaylistDialog(
         isOpen = addToPlaylistDialogOpen.value,
         videos = selectionManager.getSelectedItems(),
@@ -567,7 +298,6 @@ private fun VideoListContent(
   hasCompletedInitialLoad: Boolean,
   isRefreshing: androidx.compose.runtime.MutableState<Boolean>,
   recentlyPlayedFilePath: String?,
-  videosWereDeletedOrMoved: Boolean,
   autoScrollToLastPlayed: Boolean,
   onRefresh: suspend () -> Unit,
   selectionManager: SelectionManager<Video, Long>,
@@ -575,7 +305,6 @@ private fun VideoListContent(
   onVideoLongClick: (Video) -> Unit,
   isFabVisible: androidx.compose.runtime.MutableState<Boolean>,
   modifier: Modifier = Modifier,
-  showFloatingBottomBar: Boolean = false,
 ) {
   val thumbnailRepository = koinInject<ThumbnailRepository>()
   val gesturePreferences = koinInject<GesturePreferences>()
@@ -590,9 +319,7 @@ private fun VideoListContent(
   val showSubtitleIndicator by browserPreferences.showSubtitleIndicator.collectAsState()
   val showVideoThumbnails by browserPreferences.showVideoThumbnails.collectAsState()
   val density = LocalDensity.current
-  val navigationBarHeight = app.marlboroadvance.mpvex.ui.browser.LocalNavigationBarHeight.current
-  // Must match the thumbnail size logic inside `VideoCard` for this screen,
-  // otherwise the cache keys won't line up and the UI won't receive updates.
+  val navigationBarHeight = LocalNavigationBarHeight.current
   val thumbWidthDp = if (mediaLayoutMode == MediaLayoutMode.GRID) 160.dp else 128.dp
   val aspect = 16f / 9f
   val thumbWidthPx = with(density) { thumbWidthDp.roundToPx() }
@@ -611,14 +338,14 @@ private fun VideoListContent(
   }
 
   val showLoading = isLoading && videosWithInfo.isEmpty()
-  val showEmpty = videosWithInfo.isEmpty() && !isLoading && (hasCompletedInitialLoad || videosWereDeletedOrMoved)
+  val showEmpty = videosWithInfo.isEmpty() && !isLoading && hasCompletedInitialLoad
 
   when {
     showLoading -> {
       Box(
         modifier = modifier
           .fillMaxSize()
-          .padding(bottom = 80.dp), // Account for bottom navigation bar
+          .padding(bottom = 80.dp),
         contentAlignment = Alignment.Center,
       ) {
         CircularProgressIndicator(
@@ -629,10 +356,7 @@ private fun VideoListContent(
     }
 
     showEmpty -> {
-      Box(
-        modifier = modifier.fillMaxSize(),
-        contentAlignment = Alignment.Center,
-      ) {
+      Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         EmptyState(
           icon = Icons.Filled.VideoLibrary,
           title = "No videos in this folder",
@@ -646,51 +370,29 @@ private fun VideoListContent(
       val rememberedListOffset = rememberSaveable { mutableIntStateOf(0) }
       val rememberedGridIndex = rememberSaveable { mutableIntStateOf(0) }
       val rememberedGridOffset = rememberSaveable { mutableIntStateOf(0) }
-      
+
       val initialListIndex = if (rememberedListIndex.intValue > 0) {
-          rememberedListIndex.intValue
-      } else if (autoScrollToLastPlayed && recentlyPlayedFilePath != null && videosWithInfo.isNotEmpty()) {
-          var foundIndex = 0
-          for (i in videosWithInfo.indices) {
-              if (videosWithInfo[i].video.path == recentlyPlayedFilePath) {
-                  foundIndex = i
-                  break
-              }
-          }
-          foundIndex
+        rememberedListIndex.intValue
+      } else if (autoScrollToLastPlayed && recentlyPlayedFilePath != null) {
+        videosWithInfo.indexOfFirst { it.video.path == recentlyPlayedFilePath }.coerceAtLeast(0)
       } else 0
-      
+
       val initialGridIndex = if (rememberedGridIndex.intValue > 0) {
-          rememberedGridIndex.intValue
-      } else if (autoScrollToLastPlayed && recentlyPlayedFilePath != null && videosWithInfo.isNotEmpty()) {
-          var foundIndex = 0
-          for (i in videosWithInfo.indices) {
-              if (videosWithInfo[i].video.path == recentlyPlayedFilePath) {
-                  foundIndex = i
-                  break
-              }
-          }
-          foundIndex
+        rememberedGridIndex.intValue
+      } else if (autoScrollToLastPlayed && recentlyPlayedFilePath != null) {
+        videosWithInfo.indexOfFirst { it.video.path == recentlyPlayedFilePath }.coerceAtLeast(0)
       } else 0
-      
-      val listState = rememberLazyListState(
-          initialFirstVisibleItemIndex = initialListIndex,
-          initialFirstVisibleItemScrollOffset = rememberedListOffset.intValue
-      )
-      
-      val gridState = rememberLazyGridState(
-          initialFirstVisibleItemIndex = initialGridIndex,
-          initialFirstVisibleItemScrollOffset = rememberedGridOffset.intValue
-      )
-      
+
+      val listState = rememberLazyListState(initialListIndex, rememberedListOffset.intValue)
+      val gridState = rememberLazyGridState(initialGridIndex, rememberedGridOffset.intValue)
+
       LaunchedEffect(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset) {
-          rememberedListIndex.intValue = listState.firstVisibleItemIndex
-          rememberedListOffset.intValue = listState.firstVisibleItemScrollOffset
+        rememberedListIndex.intValue = listState.firstVisibleItemIndex
+        rememberedListOffset.intValue = listState.firstVisibleItemScrollOffset
       }
-      
       LaunchedEffect(gridState.firstVisibleItemIndex, gridState.firstVisibleItemScrollOffset) {
-          rememberedGridIndex.intValue = gridState.firstVisibleItemIndex
-          rememberedGridOffset.intValue = gridState.firstVisibleItemScrollOffset
+        rememberedGridIndex.intValue = gridState.firstVisibleItemIndex
+        rememberedGridOffset.intValue = gridState.firstVisibleItemScrollOffset
       }
 
       FabScrollHelper.trackScrollForFabVisibility(
@@ -700,8 +402,6 @@ private fun VideoListContent(
         expanded = false,
         onExpandedChange = {},
       )
-      
-      val coroutineScope = rememberCoroutineScope()
 
       val isAtTop by remember {
         derivedStateOf {
@@ -713,10 +413,8 @@ private fun VideoListContent(
         }
       }
 
-      val hasEnoughItems = videosWithInfo.size > 20
-
       val scrollbarAlpha by androidx.compose.animation.core.animateFloatAsState(
-        targetValue = if (isAtTop || !hasEnoughItems) 0f else 1f,
+        targetValue = if (isAtTop || videosWithInfo.size <= 20) 0f else 1f,
         animationSpec = androidx.compose.animation.core.tween(durationMillis = 200),
         label = "scrollbarAlpha",
       )
@@ -727,17 +425,11 @@ private fun VideoListContent(
         listState = listState,
         modifier = modifier.fillMaxSize(),
       ) {
-
-        val columns = when (mediaLayoutMode) {
-          MediaLayoutMode.LIST -> 1
-          MediaLayoutMode.GRID -> videoGridColumns
-        }
-
         if (mediaLayoutMode == MediaLayoutMode.GRID) {
           Box(
             modifier = Modifier
               .fillMaxSize()
-              .padding(bottom = navigationBarHeight)
+              .padding(bottom = navigationBarHeight),
           ) {
             LazyVerticalGridScrollbar(
               state = gridState,
@@ -747,52 +439,47 @@ private fun VideoListContent(
               ),
             ) {
               LazyVerticalGrid(
-                columns = GridCells.Fixed(columns),
+                columns = GridCells.Fixed(videoGridColumns),
                 state = gridState,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(
-                  start = 8.dp,
-                  end = 8.dp,
-                  bottom = if (showFloatingBottomBar) 88.dp else 16.dp
-                ),
-              horizontalArrangement = Arrangement.spacedBy(8.dp),
-              verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-            items(
-              count = videosWithInfo.size,
-              key = { index -> "${videosWithInfo[index].video.id}_${videosWithInfo[index].video.path}" },
-            ) { index ->
-              val videoWithInfo = videosWithInfo[index]
-              val isRecentlyPlayed = recentlyPlayedFilePath?.let { videoWithInfo.video.path == it } ?: false
-
-              VideoCard(
-                video = videoWithInfo.video,
-                progressPercentage = videoWithInfo.progressPercentage,
-                isRecentlyPlayed = isRecentlyPlayed,
-                isSelected = selectionManager.isSelected(videoWithInfo.video),
-                isOldAndUnplayed = videoWithInfo.isOldAndUnplayed,
-                isWatched = videoWithInfo.isWatched,
-                onClick = { onVideoClick(videoWithInfo.video) },
-                onLongClick = { onVideoLongClick(videoWithInfo.video) },
-                onThumbClick = if (tapThumbnailToSelect) {
-                  { onVideoLongClick(videoWithInfo.video) }
-                } else {
-                  { onVideoClick(videoWithInfo.video) }
-                },
-                isGridMode = mediaLayoutMode == MediaLayoutMode.GRID,
-                gridColumns = videoGridColumns,
-                showSubtitleIndicator = showSubtitleIndicator,
-                allowThumbnailGeneration = false,
-              )
-            }
+                contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+              ) {
+                items(
+                  count = videosWithInfo.size,
+                  key = { index -> "${videosWithInfo[index].video.id}_${videosWithInfo[index].video.path}" },
+                ) { index ->
+                  val videoWithInfo = videosWithInfo[index]
+                  val isRecentlyPlayed = recentlyPlayedFilePath?.let { videoWithInfo.video.path == it } ?: false
+                  VideoCard(
+                    video = videoWithInfo.video,
+                    progressPercentage = videoWithInfo.progressPercentage,
+                    isRecentlyPlayed = isRecentlyPlayed,
+                    isSelected = selectionManager.isSelected(videoWithInfo.video),
+                    isOldAndUnplayed = videoWithInfo.isOldAndUnplayed,
+                    isWatched = videoWithInfo.isWatched,
+                    onClick = { onVideoClick(videoWithInfo.video) },
+                    onLongClick = { onVideoLongClick(videoWithInfo.video) },
+                    onThumbClick = if (tapThumbnailToSelect) {
+                      { onVideoLongClick(videoWithInfo.video) }
+                    } else {
+                      { onVideoClick(videoWithInfo.video) }
+                    },
+                    isGridMode = true,
+                    gridColumns = videoGridColumns,
+                    showSubtitleIndicator = showSubtitleIndicator,
+                    allowThumbnailGeneration = false,
+                  )
+                }
+              }
             }
           }
-        }
         } else {
           Box(
             modifier = Modifier
               .fillMaxSize()
-              .padding(bottom = navigationBarHeight)
+              .padding(bottom = navigationBarHeight),
           ) {
             LazyColumnScrollbar(
               state = listState,
@@ -804,46 +491,41 @@ private fun VideoListContent(
               LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(
-                  start = 8.dp,
-                  end = 8.dp,
-                  bottom = if (showFloatingBottomBar) 88.dp else 16.dp
-                ),
-            ) {
-              items(
-                count = videosWithInfo.size,
-                key = { index -> "${videosWithInfo[index].video.id}_${videosWithInfo[index].video.path}" },
-              ) { index ->
-                val videoWithInfo = videosWithInfo[index]
-                val isRecentlyPlayed = recentlyPlayedFilePath?.let { videoWithInfo.video.path == it } ?: false
-
-                VideoCard(
-                  video = videoWithInfo.video,
-                  progressPercentage = videoWithInfo.progressPercentage,
-                  isRecentlyPlayed = isRecentlyPlayed,
-                  isSelected = selectionManager.isSelected(videoWithInfo.video),
-                  isOldAndUnplayed = videoWithInfo.isOldAndUnplayed,
-                  isWatched = videoWithInfo.isWatched,
-                  onClick = { onVideoClick(videoWithInfo.video) },
-                  onLongClick = { onVideoLongClick(videoWithInfo.video) },
-                  onThumbClick = if (tapThumbnailToSelect) {
-                    { onVideoLongClick(videoWithInfo.video) }
-                  } else {
-                    { onVideoClick(videoWithInfo.video) }
-                  },
-                  isGridMode = false,
-                  showSubtitleIndicator = showSubtitleIndicator,
-                  allowThumbnailGeneration = false,
-                )
+                contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = 16.dp),
+              ) {
+                items(
+                  count = videosWithInfo.size,
+                  key = { index -> "${videosWithInfo[index].video.id}_${videosWithInfo[index].video.path}" },
+                ) { index ->
+                  val videoWithInfo = videosWithInfo[index]
+                  val isRecentlyPlayed = recentlyPlayedFilePath?.let { videoWithInfo.video.path == it } ?: false
+                  VideoCard(
+                    video = videoWithInfo.video,
+                    progressPercentage = videoWithInfo.progressPercentage,
+                    isRecentlyPlayed = isRecentlyPlayed,
+                    isSelected = selectionManager.isSelected(videoWithInfo.video),
+                    isOldAndUnplayed = videoWithInfo.isOldAndUnplayed,
+                    isWatched = videoWithInfo.isWatched,
+                    onClick = { onVideoClick(videoWithInfo.video) },
+                    onLongClick = { onVideoLongClick(videoWithInfo.video) },
+                    onThumbClick = if (tapThumbnailToSelect) {
+                      { onVideoLongClick(videoWithInfo.video) }
+                    } else {
+                      { onVideoClick(videoWithInfo.video) }
+                    },
+                    isGridMode = false,
+                    showSubtitleIndicator = showSubtitleIndicator,
+                    allowThumbnailGeneration = false,
+                  )
+                }
               }
             }
           }
         }
-        }
-      }
       }
     }
   }
+}
 
 @Composable
 private fun VideoSortDialog(
@@ -871,12 +553,10 @@ private fun VideoSortDialog(
   val showSizeChip by browserPreferences.showSizeChip.collectAsState()
   val showResolutionChip by browserPreferences.showResolutionChip.collectAsState()
   val showFramerateInResolution by browserPreferences.showFramerateInResolution.collectAsState()
-  val showProgressBar by browserPreferences.showProgressBar.collectAsState()
   val showDateChip by browserPreferences.showDateChip.collectAsState()
   val showSubtitleIndicator by browserPreferences.showSubtitleIndicator.collectAsState()
   val unlimitedNameLines by appearancePreferences.unlimitedNameLines.collectAsState()
   val mediaLayoutMode by browserPreferences.mediaLayoutMode.collectAsState()
-  val folderViewMode by browserPreferences.folderViewMode.collectAsState()
 
   val folderGridColumnSelector = if (mediaLayoutMode == MediaLayoutMode.GRID) {
     GridColumnSelector(
@@ -887,7 +567,7 @@ private fun VideoSortDialog(
         else browserPreferences.folderGridColumnsPortrait.set(it)
       },
       valueRange = if (isLandscape) 3f..5f else 2f..4f,
-      steps = if (isLandscape) 1 else 1,
+      steps = 1,
     )
   } else null
 
@@ -900,7 +580,7 @@ private fun VideoSortDialog(
         else browserPreferences.videoGridColumnsPortrait.set(it)
       },
       valueRange = if (isLandscape) 3f..5f else 1f..3f,
-      steps = if (isLandscape) 1 else 1,
+      steps = 1,
     )
   } else null
 
@@ -916,20 +596,18 @@ private fun VideoSortDialog(
     onSortOrderChange = { isAsc ->
       onSortOrderChange(if (isAsc) SortOrder.Ascending else SortOrder.Descending)
     },
-    types =
-      listOf(
-        VideoSortType.Title.displayName,
-        VideoSortType.Duration.displayName,
-        VideoSortType.Date.displayName,
-        VideoSortType.Size.displayName,
-      ),
-    icons =
-      listOf(
-        Icons.Filled.Title,
-        Icons.Filled.AccessTime,
-        Icons.Filled.CalendarToday,
-        Icons.Filled.SwapVert,
-      ),
+    types = listOf(
+      VideoSortType.Title.displayName,
+      VideoSortType.Duration.displayName,
+      VideoSortType.Date.displayName,
+      VideoSortType.Size.displayName,
+    ),
+    icons = listOf(
+      Icons.Filled.Title,
+      Icons.Filled.AccessTime,
+      Icons.Filled.CalendarToday,
+      Icons.Filled.SwapVert,
+    ),
     getLabelForType = { type, _ ->
       when (type) {
         VideoSortType.Title.displayName -> Pair("A-Z", "Z-A")
@@ -939,19 +617,7 @@ private fun VideoSortDialog(
         else -> Pair("Asc", "Desc")
       }
     },
-    viewModeSelector = ViewModeSelector(
-      label = "View Mode",
-      firstOptionLabel = "Folder",
-      secondOptionLabel = "Tree",
-      firstOptionIcon = Icons.Filled.ViewModule,
-      secondOptionIcon = Icons.Filled.AccountTree,
-      isFirstOptionSelected = folderViewMode == FolderViewMode.AlbumView,
-      onViewModeChange = { isFirstOption ->
-        browserPreferences.folderViewMode.set(
-          if (isFirstOption) FolderViewMode.AlbumView else FolderViewMode.FileManager,
-        )
-      },
-    ),
+    viewModeSelector = null,
     layoutModeSelector = ViewModeSelector(
       label = "Layout",
       firstOptionLabel = "List",
@@ -961,56 +627,27 @@ private fun VideoSortDialog(
       isFirstOptionSelected = mediaLayoutMode == MediaLayoutMode.LIST,
       onViewModeChange = { isFirstOption ->
         browserPreferences.mediaLayoutMode.set(
-          if (isFirstOption) MediaLayoutMode.LIST else MediaLayoutMode.GRID
+          if (isFirstOption) MediaLayoutMode.LIST else MediaLayoutMode.GRID,
         )
       },
     ),
-    visibilityToggles =
-      listOf(
-        VisibilityToggle(
-          label = "Thumbnails",
-          checked = showThumbnails,
-          onCheckedChange = { browserPreferences.showVideoThumbnails.set(it) },
-        ),
-        VisibilityToggle(
-          label = "Subtitle Indicator",
-          checked = showSubtitleIndicator,
-          onCheckedChange = {
-            browserPreferences.showSubtitleIndicator.set(it)
-            app.marlboroadvance.mpvex.utils.media.MediaLibraryEvents.notifyChanged()
-            onRefresh()
-          },
-        ),
-        VisibilityToggle(
-          label = "Full Name",
-          checked = unlimitedNameLines,
-          onCheckedChange = { appearancePreferences.unlimitedNameLines.set(it) },
-        ),
-        VisibilityToggle(
-          label = "Size",
-          checked = showSizeChip,
-          onCheckedChange = { browserPreferences.showSizeChip.set(it) },
-        ),
-        VisibilityToggle(
-          label = "Resolution",
-          checked = showResolutionChip,
-          onCheckedChange = { browserPreferences.showResolutionChip.set(it) },
-        ),
-        VisibilityToggle(
-          label = "Framerate",
-          checked = showFramerateInResolution,
-          onCheckedChange = {
-            browserPreferences.showFramerateInResolution.set(it)
-            app.marlboroadvance.mpvex.utils.media.MediaLibraryEvents.notifyChanged()
-            onRefresh()
-          },
-        ),
-        VisibilityToggle(
-          label = "Date",
-          checked = showDateChip,
-          onCheckedChange = { browserPreferences.showDateChip.set(it) },
-        ),
-      ),
+    visibilityToggles = listOf(
+      VisibilityToggle("Thumbnails", showThumbnails) { browserPreferences.showVideoThumbnails.set(it) },
+      VisibilityToggle("Subtitle Indicator", showSubtitleIndicator) {
+        browserPreferences.showSubtitleIndicator.set(it)
+        MediaLibraryEvents.notifyChanged()
+        onRefresh()
+      },
+      VisibilityToggle("Full Name", unlimitedNameLines) { appearancePreferences.unlimitedNameLines.set(it) },
+      VisibilityToggle("Size", showSizeChip) { browserPreferences.showSizeChip.set(it) },
+      VisibilityToggle("Resolution", showResolutionChip) { browserPreferences.showResolutionChip.set(it) },
+      VisibilityToggle("Framerate", showFramerateInResolution) {
+        browserPreferences.showFramerateInResolution.set(it)
+        MediaLibraryEvents.notifyChanged()
+        onRefresh()
+      },
+      VisibilityToggle("Date", showDateChip) { browserPreferences.showDateChip.set(it) },
+    ),
     folderGridColumnSelector = folderGridColumnSelector,
     videoGridColumnSelector = videoGridColumnSelector,
   )

@@ -451,6 +451,7 @@ val MIGRATION_8_9 = object : Migration(8, 9) {
         android.util.Log.d("Migration_8_9", "Schema is correct, no repair needed")
       }
       
+      db.execSQL("DROP TABLE IF EXISTS `network_connections`")
       android.util.Log.d("Migration_8_9", "Migration completed successfully")
     } catch (e: Exception) {
       android.util.Log.e("Migration_8_9", "Migration failed", e)
@@ -495,16 +496,6 @@ val DatabaseModule =
     }
 
     // MediaFileRepository is a singleton object - no DI needed
-
-    single {
-      get<MpvExDatabase>().networkConnectionDao()
-    }
-
-    single {
-      app.marlboroadvance.mpvex.repository.NetworkRepository(
-        dao = get(),
-      )
-    }
 
     single {
       PlaylistRepository(

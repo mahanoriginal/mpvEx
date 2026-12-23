@@ -1,5 +1,6 @@
 package app.marlboroadvance.mpvex.preferences
 
+import app.marlboroadvance.mpvex.domain.enhancer.EnhancerManager
 import app.marlboroadvance.mpvex.preferences.preference.PreferenceStore
 import app.marlboroadvance.mpvex.preferences.preference.getEnum
 import app.marlboroadvance.mpvex.ui.player.Debanding
@@ -26,8 +27,10 @@ class DecoderPreferences(
   val hueFilter = preferenceStore.getInt("filter_hue")
   val sharpnessFilter = preferenceStore.getInt("filter_sharpness")
 
-  // Anime4K Preferences
-  val enableAnime4K = preferenceStore.getBoolean("enable_anime4k", false)
-  val anime4kMode = preferenceStore.getString("anime4k_mode", "OFF")
-  val anime4kQuality = preferenceStore.getString("anime4k_quality", "FAST")
+  // Real-time GLSL Quality Enhancer Preferences
+  val defaultEnhancerPresetId = preferenceStore.getString(
+    "default_enhancer_preset_id",
+    EnhancerManager.DEFAULT_PRESET_ID,
+  )
+  val enhancerActiveByDefault = preferenceStore.getBoolean("enhancer_active_by_default", false)
 }

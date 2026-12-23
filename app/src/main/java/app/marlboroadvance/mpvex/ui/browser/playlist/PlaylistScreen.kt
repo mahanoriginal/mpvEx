@@ -69,7 +69,7 @@ import app.marlboroadvance.mpvex.presentation.Screen
 import app.marlboroadvance.mpvex.presentation.components.pullrefresh.PullRefreshBox
 import app.marlboroadvance.mpvex.ui.browser.cards.PlaylistCard
 import app.marlboroadvance.mpvex.ui.browser.components.BrowserTopBar
-import app.marlboroadvance.mpvex.ui.browser.dialogs.DeleteConfirmationDialog
+import app.marlboroadvance.mpvex.presentation.components.ConfirmDialog
 import app.marlboroadvance.mpvex.ui.browser.selection.rememberSelectionManager
 import app.marlboroadvance.mpvex.ui.browser.sheets.PlaylistActionSheet
 import app.marlboroadvance.mpvex.ui.browser.states.EmptyState
@@ -280,7 +280,7 @@ object PlaylistScreen : Screen {
               EmptyState(
                 icon = Icons.AutoMirrored.Outlined.PlaylistAdd,
                 title = "No playlists yet",
-                message = "Create a playlist or add one from an m3u URL",
+                message = "Create a local playlist to organize your videos",
               )
             }
           }
@@ -362,16 +362,14 @@ object PlaylistScreen : Screen {
       }
 
       if (showDeleteDialog) {
-        DeleteConfirmationDialog(
-          isOpen = true,
-          onDismiss = { showDeleteDialog = false },
+        ConfirmDialog(
+          title = "Delete ${selectionManager.selectedCount} playlist(s)?",
+          subtitle = "This deletes the selected playlist(s) from the app. Original video files on your device are not affected.",
           onConfirm = {
             selectionManager.deleteSelected()
             showDeleteDialog = false
           },
-          itemCount = selectionManager.selectedCount,
-          itemType = "playlist",
-          itemNames = selectionManager.getSelectedItems().map { it.playlist.name },
+          onCancel = { showDeleteDialog = false },
         )
       }
     }
