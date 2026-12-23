@@ -804,4 +804,3 @@ private fun getFileNameFromUri(context: android.content.Context, uri: Uri): Stri
   } catch (e: Exception) {
     uri.lastPathSegment
   }
-}

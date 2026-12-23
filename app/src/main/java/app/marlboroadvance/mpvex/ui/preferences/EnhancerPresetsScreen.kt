@@ -271,8 +271,7 @@ private fun PresetOptionRow(
             )
           }
           Text(
-            text = "1. Download the shader file(s) listed in SHADERS.md.
-2. Tap "Import .glsl Shader" below to install into files/shaders/.",
+            text = "1. Download the shader file(s) listed in SHADERS.md.\n2. Tap \"Import .glsl Shader\" below to install into files/shaders/.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onErrorContainer,
           )
