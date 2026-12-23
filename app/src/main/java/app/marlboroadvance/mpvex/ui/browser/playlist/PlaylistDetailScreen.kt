@@ -655,7 +655,6 @@ private fun PlaylistVideoListContent(
                     showSubtitleIndicator = showSubtitleIndicator,
                     modifier = Modifier.weight(1f),
                   )
-                }
 
                 // Drag handle - only show when in reorder mode, positioned at the end
                 if (isReorderMode) {
@@ -804,3 +803,4 @@ private fun getFileNameFromUri(context: android.content.Context, uri: Uri): Stri
   } catch (e: Exception) {
     uri.lastPathSegment
   }
+}
