@@ -645,7 +645,7 @@ private fun PlaylistVideoListContent(
                     progressPercentage = progressPercentage,
                     isRecentlyPlayed = item.playlistItem.id == mostRecentlyPlayedItem?.playlistItem?.id,
                     isSelected = selectionManager.isSelected(item),
-                    onClick = { onVideoItemClick(item),
+                    onClick = { onVideoItemClick(item) },
                     onLongClick = { onVideoItemLongClick(item) },
                     onThumbClick = if (tapThumbnailToSelect) {
                       { onVideoItemLongClick(item) }
